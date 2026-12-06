@@ -22,9 +22,9 @@ const avColor=s=>AVC[[...String(s)].reduce((a,c)=>a+c.charCodeAt(0),0)%AVC.lengt
 function avatar(a,cls=''){return a?.foto?`<img class="av ${cls}" src="${esc(a.foto)}" alt="">`:`<span class="av ${cls}" style="background:${avColor(a?.nome||'')}">${esc(ini(a?.nome))}</span>`}
 const EMO=[null,{e:'😢',t:'Muito difícil'},{e:'😟',t:'Difícil'},{e:'😐',t:'Regular'},{e:'🙂',t:'Bom'},{e:'😄',t:'Ótimo'}];
 const STATUS={P:'Presente',F:'Falta',FJ:'Falta justificada',A:'Atraso'};
-const APP_VERSION='1.4.0',DATA_VERSION=1;
+const APP_VERSION='1.5.0',DATA_VERSION=1;
 const BETA=/\/beta\//.test(location.pathname);
-const NOVIDADES=[['1.4.0','Proteção dos seus dados: cópias de segurança automáticas no seu Drive (Configurações › Cópias de segurança) e aviso de novidades.'],['1.3.0','Modo especialista: cor por turma, criar várias turmas de uma vez e duplicar o plano para outras turmas.'],['1.2.0','Cadastro de matérias com cores, vagas de especialista e matérias por escola.']];
+const NOVIDADES=[['1.5.0','Boletim por aluno (matérias × períodos), faltas em números com o limite do ano, exportar e imprimir a evolução e o dossiê completo do aluno de uma vez.'],['1.4.0','Proteção dos seus dados: cópias de segurança automáticas no seu Drive (Configurações › Cópias de segurança) e aviso de novidades.'],['1.3.0','Modo especialista: cor por turma, criar várias turmas de uma vez e duplicar o plano para outras turmas.'],['1.2.0','Cadastro de matérias com cores, vagas de especialista e matérias por escola.']];
 const LSP=k=>(BETA?'beta:':'')+k;
 const LS={get(k,d){k=LSP(k);try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){k=LSP(k);try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},del(k){k=LSP(k);try{localStorage.removeItem(k)}catch(e){}}};
 
@@ -349,39 +349,60 @@ const libs={};function lib(url,glob){if(window[glob])return Promise.resolve(wind
 async function saveFile(name,data){try{const blob=data instanceof Blob?data:new Blob([data],{type:/\.json$/.test(name)?'application/json':/\.csv$/.test(name)?'text/csv;charset=utf-8':'application/octet-stream'});
  const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000);toast('Arquivo baixado: '+name);return true}catch(e){toast('Não foi possível baixar o arquivo.');return false}}
 const safeName=s=>String(s||'documento').normalize('NFC').replace(/[^\p{L}\p{N} ._-]/gu,'').replace(/\s+/g,' ').trim().slice(0,80)||'documento';
-function docShell(title,meta,bodyHtml){const p=prefs();return`<div class="pdfdoc"><div class="hd"><svg width="46" height="46" viewBox="0 0 64 64">${$('#owl').innerHTML.replace(/var\(--pri\)/g,'#1f6f6b').replace(/var\(--soft\)/g,'#e3f1ef').replace(/var\(--acc\)/g,'#f4b33e')}</svg><div><h1>${esc(title)}</h1><div style="font-size:10pt;color:#555">${esc([meta._escola,p.nome&&('Prof.(ª) '+p.nome)].filter(Boolean).join(' · '))}</div></div></div>
- ${meta.length?`<table>${meta.filter(m=>m[1]).map(m=>`<tr><th>${esc(m[0])}</th><td>${m[2]?m[1]:esc(m[1]).replace(/\n/g,'<br>')}</td></tr>`).join('')}</table>`:''}<div>${bodyHtml||''}</div></div>`}
+const DOC_CSS=`.pdfdoc{font:11.5pt/1.5 Nunito,Arial,sans-serif;color:#111;background:#fff;width:180mm}
+.pdfdoc h1{font:600 18pt Fredoka,Arial,sans-serif;margin:0 0 4px}.pdfdoc h2{font:700 13.5pt Nunito,Arial;margin:14px 0 6px;color:#1f6f6b;break-after:avoid}.pdfdoc h3{font-size:12pt;margin:10px 0 4px;break-after:avoid}
+.pdfdoc p{margin:0 0 8px}.pdfdoc .hd{display:flex;gap:12px;align-items:center;border-bottom:2px solid #1f6f6b;padding-bottom:8px;margin-bottom:12px}
+.pdfdoc table{border-collapse:collapse;width:100%;margin:6px 0 10px;break-inside:auto}.pdfdoc tr{break-inside:avoid}.pdfdoc td,.pdfdoc th{border:1px solid #bbb;padding:4px 7px;font-size:10pt;vertical-align:top;text-align:left}
+.pdfdoc th{background:#eef4f3;color:#222}.pdfdoc table.meta th{width:32%}.pdfdoc td.n,.pdfdoc th.n{text-align:right;font-variant-numeric:tabular-nums}
+.pdfdoc .kp{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 10px}.pdfdoc .kp div{border:1px solid #ccc;border-radius:8px;padding:6px 10px;min-width:30mm}.pdfdoc .kp b{display:block;font-size:15pt;color:#1f6f6b}
+.pdfdoc .alerta{border:2px solid #c62f2f;color:#c62f2f;border-radius:8px;padding:6px 10px;margin:6px 0;font-weight:700}.pdfdoc .quebra{break-before:page}.pdfdoc img{max-width:100%}
+.pdfdoc .bar{height:9px;background:#e5e5e5;border-radius:5px;overflow:hidden}.pdfdoc .bar i{display:block;height:100%;background:#1f6f6b}.pdfdoc .mut{color:#666;font-size:9.5pt}`;
+function docShell(title,meta,bodyHtml){const p=prefs();return`<div class="pdfdoc"><style>${DOC_CSS}</style><div class="hd"><svg width="46" height="46" viewBox="0 0 64 64">${$('#owl').innerHTML.replace(/var\(--pri\)/g,'#1f6f6b').replace(/var\(--soft\)/g,'#e3f1ef').replace(/var\(--acc\)/g,'#f4b33e')}</svg><div><h1>${esc(title)}</h1><div style="font-size:10pt;color:#555">${esc([meta._escola,p.nome&&('Prof.(ª) '+p.nome),'emitido em '+fd(today())].filter(Boolean).join(' · '))}</div></div></div>
+ ${meta.length?`<table class="meta">${meta.filter(m=>m[1]).map(m=>`<tr><th>${esc(m[0])}</th><td>${m[2]?m[1]:esc(m[1]).replace(/\n/g,'<br>')}</td></tr>`).join('')}</table>`:''}<div>${bodyHtml||''}</div></div>`}
 async function exportPDF(title,meta,bodyHtml){toast('Gerando PDF…');try{const h2p=await lib('https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js','html2pdf');
  const box=document.createElement('div');box.style.cssText='position:fixed;left:-9999px;top:0;background:#fff';box.innerHTML=docShell(title,meta,bodyHtml);document.body.appendChild(box);
- const blob=await h2p().set({margin:[14,14,14,14],image:{type:'jpeg',quality:.95},html2canvas:{scale:2,backgroundColor:'#fff'},jsPDF:{unit:'mm',format:'a4'},pagebreak:{mode:['css','legacy']}}).from(box.firstChild).outputPdf('blob');
- box.remove();await saveFile(safeName(title)+'.pdf',blob)}catch(e){console.error(e);toast('Não consegui gerar o PDF agora (precisa de internet na primeira vez).')}}
+ const longo=box.firstChild.scrollHeight>9000;
+ const blob=await h2p().set({margin:[14,14,14,14],image:{type:'jpeg',quality:.92},html2canvas:{scale:longo?1.3:2,backgroundColor:'#fff'},jsPDF:{unit:'mm',format:'a4'},pagebreak:{mode:['css','legacy'],avoid:['tr','.kp','img','h2','h3']}}).from(box.firstChild).outputPdf('blob');
+ box.remove();await saveFile(safeName(title)+'.pdf',blob)}catch(e){console.error(e);toast('Não consegui gerar o PDF — use "Imprimir ou salvar PDF".')}}
+function printDoc(title,meta,bodyHtml){const f=document.createElement('iframe');f.style.cssText='position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0';document.body.appendChild(f);
+ const d=f.contentWindow.document;d.open();d.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(title)}</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600&family=Nunito:wght@400;700&display=swap"><style>@page{size:A4;margin:14mm}body{margin:0}.pdfdoc{width:auto!important}</style></head><body>${docShell(title,meta,bodyHtml)}</body></html>`);d.close();
+ const go=()=>{try{f.contentWindow.focus();f.contentWindow.print()}catch(e){toast('Não consegui abrir a impressão neste navegador.')}setTimeout(()=>f.remove(),60000)};
+ f.contentWindow.addEventListener('load',()=>setTimeout(go,400));setTimeout(()=>{if(document.body.contains(f)&&!f._done){f._done=1}},3000)}
 async function exportDOCX(title,meta,bodyHtml){toast('Gerando Word…');try{const D=await lib('https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js','docx');
  const p=prefs(),kids=[];kids.push(new D.Paragraph({heading:D.HeadingLevel.TITLE,children:[new D.TextRun({text:title,bold:true,size:36,color:'1F6F6B'})]}));
- const sub=[meta._escola,p.nome&&('Prof.(ª) '+p.nome)].filter(Boolean).join(' · ');if(sub)kids.push(new D.Paragraph({children:[new D.TextRun({text:sub,color:'555555',size:20})]}));
+ const sub=[meta._escola,p.nome&&('Prof.(ª) '+p.nome),'emitido em '+fd(today())].filter(Boolean).join(' · ');if(sub)kids.push(new D.Paragraph({children:[new D.TextRun({text:sub,color:'555555',size:20})]}));
  const m=meta.filter(x=>x[1]);if(m.length)kids.push(new D.Table({width:{size:100,type:D.WidthType.PERCENTAGE},rows:m.map(r=>new D.TableRow({children:[
   new D.TableCell({width:{size:30,type:D.WidthType.PERCENTAGE},shading:{fill:'EEF4F3'},children:[new D.Paragraph({children:[new D.TextRun({text:r[0],bold:true,size:20})]})]}),
   new D.TableCell({children:String(r[2]?r[1].replace(/<[^>]+>/g,' '):r[1]).split('\n').map(l=>new D.Paragraph({children:[new D.TextRun({text:l,size:20})]}))})]}))}));
  kids.push(new D.Paragraph({text:''}));kids.push(...htmlToDocx(D,bodyHtml));
- const doc=new D.Document({styles:{default:{document:{run:{font:'Calibri',size:23}}}},numbering:{config:[{reference:'num',levels:[{level:0,format:D.LevelFormat.DECIMAL,text:'%1.',alignment:D.AlignmentType.START,style:{paragraph:{indent:{left:720,hanging:360}}}}]}]},sections:[{properties:{page:{margin:{top:1000,bottom:1000,left:1100,right:1100}}},children:kids}]});
+ const doc=new D.Document({styles:{default:{document:{run:{font:'Calibri',size:22}}}},numbering:{config:[{reference:'num',levels:[{level:0,format:D.LevelFormat.DECIMAL,text:'%1.',alignment:D.AlignmentType.START,style:{paragraph:{indent:{left:720,hanging:360}}}}]}]},sections:[{properties:{page:{margin:{top:1000,bottom:1000,left:1100,right:1100}}},children:kids}]});
  const blob=await D.Packer.toBlob(doc);await saveFile(safeName(title)+'.docx',blob)}catch(e){console.error(e);toast('Não consegui gerar o Word agora (precisa de internet na primeira vez).')}}
-function htmlToDocx(D,html){const root=new DOMParser().parseFromString('<div>'+sanitize(html||'')+'</div>','text/html').body.firstChild,out=[];
- const AL={center:D.AlignmentType.CENTER,right:D.AlignmentType.RIGHT,justify:D.AlignmentType.JUSTIFIED};
+/* converte o HTML do documento (já seguro: gerado pelo app ou sanitizado) em Word, com tabelas e imagens */
+function htmlToDocx(D,html){const root=new DOMParser().parseFromString('<div>'+(html||'')+'</div>','text/html').body.firstChild,out=[];
+ const AL={center:D.AlignmentType.CENTER,right:D.AlignmentType.RIGHT,justify:D.AlignmentType.JUSTIFIED};const BLK=['P','DIV','UL','OL','H2','H3','BLOCKQUOTE','TABLE','IMG','SECTION'];
  const hex=c=>{if(!c)return;if(/^#[0-9a-f]{6}$/i.test(c))return c.slice(1);const m=c.match(/rgb\((\d+),\s*(\d+),\s*(\d+)/);return m?[m[1],m[2],m[3]].map(x=>(+x).toString(16).padStart(2,'0')).join(''):undefined};
- function runs(n,f={}){const r=[];n.childNodes.forEach(c=>{if(c.nodeType===3){if(c.textContent)r.push(new D.TextRun({text:c.textContent.replace(/\s+/g,' '),bold:f.b,italics:f.i,underline:f.u?{}:undefined,color:f.c,shading:f.h?{fill:f.h}:undefined}));return}
-  if(c.nodeType!==1)return;if(c.tagName==='BR'){r.push(new D.TextRun({text:'',break:1}));return}const g={...f};const t=c.tagName;if(t==='B'||t==='STRONG')g.b=true;if(t==='I'||t==='EM')g.i=true;if(t==='U')g.u=true;
+ function runs(n,f={}){const r=[];n.childNodes.forEach(c=>{if(c.nodeType===3){if(c.textContent)r.push(new D.TextRun({text:c.textContent.replace(/\s+/g,' '),bold:f.b,italics:f.i,underline:f.u?{}:undefined,color:f.c,shading:f.h?{fill:f.h}:undefined,size:f.s}));return}
+  if(c.nodeType!==1||c.tagName==='STYLE')return;if(c.tagName==='BR'){r.push(new D.TextRun({text:'',break:1}));return}if(c.tagName==='IMG'){const im=img(c);if(im)r.push(im);return}const g={...f};const t=c.tagName;if(t==='B'||t==='STRONG')g.b=true;if(t==='I'||t==='EM')g.i=true;if(t==='U')g.u=true;
   const st=c.style;if(st.color)g.c=hex(st.color);if(st.backgroundColor)g.h=hex(st.backgroundColor);if(st.fontWeight==='bold'||+st.fontWeight>=600)g.b=true;if(st.fontStyle==='italic')g.i=true;if((st.textDecoration||'').includes('underline'))g.u=true;
   r.push(...runs(c,g))});return r}
- function block(n){const t=n.tagName,al=AL[n.style?.textAlign];
+ function img(n){const s=n.getAttribute('src')||'';const m=s.match(/^data:image\/png;base64,(.+)$/);if(!m)return null;const bin=atob(m[1]),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+  const w=+n.getAttribute('width')||600,h=+n.getAttribute('height')||300;const k=Math.min(1,600/w);return new D.ImageRun({data:u,transformation:{width:Math.round(w*k),height:Math.round(h*k)}})}
+ function table(n){const rows=[...n.querySelectorAll('tr')];if(!rows.length)return;const isMeta=n.classList.contains('meta');
+  out.push(new D.Table({width:{size:100,type:D.WidthType.PERCENTAGE},rows:rows.map(tr=>new D.TableRow({children:[...tr.children].map(td=>new D.TableCell({shading:td.tagName==='TH'?{fill:'EEF4F3'}:undefined,width:isMeta&&td.tagName==='TH'?{size:30,type:D.WidthType.PERCENTAGE}:undefined,
+   children:[new D.Paragraph({alignment:td.classList.contains('n')?D.AlignmentType.RIGHT:undefined,children:runs(td,{b:td.tagName==='TH',s:19})})]}))}))}));out.push(new D.Paragraph({text:''}))}
+ function block(n){const t=n.tagName,al=AL[n.style?.textAlign];if(t==='STYLE')return;
+  if(t==='TABLE'){table(n);return}if(t==='IMG'){const im=img(n);if(im)out.push(new D.Paragraph({children:[im]}));return}
   if(t==='UL'||t==='OL'){[...n.children].forEach(li=>out.push(new D.Paragraph({children:runs(li),alignment:al,...(t==='UL'?{bullet:{level:0}}:{numbering:{reference:'num',level:0}})})));return}
-  if(t==='H2'||t==='H3'){out.push(new D.Paragraph({heading:t==='H2'?D.HeadingLevel.HEADING_2:D.HeadingLevel.HEADING_3,alignment:al,children:runs(n,{b:true})}));return}
-  if([...n.children].some(c=>['P','DIV','UL','OL','H2','H3','BLOCKQUOTE'].includes(c.tagName))){walk(n);return}
+  if(t==='H2'||t==='H3'){out.push(new D.Paragraph({heading:t==='H2'?D.HeadingLevel.HEADING_2:D.HeadingLevel.HEADING_3,alignment:al,pageBreakBefore:n.classList.contains('quebra'),children:runs(n,{b:true})}));return}
+  if([...n.children].some(c=>BLK.includes(c.tagName))){walk(n);return}
   out.push(new D.Paragraph({alignment:al,spacing:{after:120},children:runs(n)}))}
- function walk(n){let inline=document.createElement('p');const flush=()=>{if(inline.textContent.trim())out.push(new D.Paragraph({spacing:{after:120},children:runs(inline)}));inline=document.createElement('p')};
-  [...n.childNodes].forEach(c=>{if(c.nodeType===1&&['P','DIV','UL','OL','H2','H3','BLOCKQUOTE'].includes(c.tagName)){flush();block(c)}else inline.appendChild(c.cloneNode(true))});flush()}
+ function walk(n){let inline=document.createElement('p');const flush=()=>{if(inline.textContent.trim()||inline.querySelector('img'))out.push(new D.Paragraph({spacing:{after:120},children:runs(inline)}));inline=document.createElement('p')};
+  [...n.childNodes].forEach(c=>{if(c.nodeType===1&&BLK.includes(c.tagName)){flush();block(c)}else inline.appendChild(c.cloneNode(true))});flush()}
  walk(root);return out}
-function exportMenu(title,meta,bodyFn){modal({title:'Exportar',body:`<p class="mut">Escolha o formato do arquivo:</p><div class="menu"><button data-f="pdf">${ic('doc')}PDF</button><button data-f="docx">${ic('doc')}Word (.docx)</button><button data-f="copy">${ic('note')}Copiar texto</button></div>`,
- onOpen:(md,close)=>md.addEventListener('click',async e=>{const f=e.target.closest('[data-f]')?.dataset.f;if(!f)return;close();const body=bodyFn();
-  if(f==='pdf')exportPDF(title,meta,body);else if(f==='docx')exportDOCX(title,meta,body);else{const tmp=document.createElement('div');tmp.innerHTML=sanitize(body);
+function svgToPng(svg,w,h){return new Promise(ok=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=w*2;c.height=h*2;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.scale(2,2);x.drawImage(im,0,0,w,h);ok(c.toDataURL('image/png'))};im.onerror=()=>ok('');im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)})}
+function exportMenu(title,meta,bodyFn){modal({title:'Exportar ou imprimir',body:`<p class="mut" style="margin-top:0">Escolha como quer o documento:</p><div class="menu"><button data-f="print">${ic('doc')}Imprimir ou salvar PDF</button><button data-f="pdf">${ic('down')}Baixar PDF</button><button data-f="docx">${ic('doc')}Word (.docx)</button><button data-f="copy">${ic('note')}Copiar texto</button></div><p class="small mut">Documentos longos: prefira <b>Imprimir ou salvar PDF</b> (escolha "Salvar como PDF" na impressora). Não há limite de tamanho.</p>`,
+ onOpen:(md,close)=>md.addEventListener('click',async e=>{const f=e.target.closest('[data-f]')?.dataset.f;if(!f)return;close();let body;try{body=await bodyFn()}catch(x){console.error(x);toast('Não consegui montar o documento');return}
+  if(f==='print')printDoc(title,meta,body);else if(f==='pdf')exportPDF(title,meta,body);else if(f==='docx')exportDOCX(title,meta,body);else{const tmp=document.createElement('div');tmp.innerHTML=body;tmp.querySelectorAll('style').forEach(x=>x.remove());
    const txt=[title,...meta.filter(m=>m[1]).map(m=>m[0]+': '+String(m[1]).replace(/<[^>]+>/g,' ')),'',tmp.innerText].join('\n');try{await navigator.clipboard.writeText(txt);toast('Texto copiado')}catch(x){toast('Não foi possível copiar')}}})})}
 function csv(rows){return '﻿'+rows.map(r=>r.map(c=>{c=String(c??'');return /[;"\n]/.test(c)?'"'+c.replace(/"/g,'""')+'"':c}).join(';')).join('\n')}
 
