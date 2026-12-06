@@ -66,7 +66,7 @@ const DRV={tok:null,exp:0,tc:null,state:'off',busy:false,again:false,timer:null,
  meta:LS.get('pc-drive',{folder:null,known:{},dirty:[]}),email:LS.get('pc-email',''),
  mark(name){if(DEMO)return;if(!this.meta.dirty.includes(name)){this.meta.dirty.push(name);this.saveMeta()}if(this.tok){clearTimeout(this.timer);this.timer=setTimeout(()=>this.sync(),2500)}this.ui()},
  saveMeta(){LS.set('pc-drive',this.meta)},
- init(){if(BETA){this.state='beta';this.ui();return}if(!CONF.googleClientId){this.state=window.claude?'preview':'nocfg';this.ui();return}
+ init(){if(!CONF.googleClientId){this.state=window.claude?'preview':'nocfg';this.ui();return}
   const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.async=true;
   s.onload=()=>{try{this.tc=google.accounts.oauth2.initTokenClient({client_id:CONF.googleClientId,scope:'https://www.googleapis.com/auth/drive.file',callback:r=>this.onToken(r),error_callback:()=>{this.state='off';this.ui()}})}catch(e){this.state='err'}
    const t=(()=>{try{return JSON.parse(sessionStorage.getItem('pc-tok')||'null')}catch(e){return null}})();if(t&&t.exp>Date.now()){this.tok=t.tok;this.exp=t.exp;this.sync()}else{this.state=this.email?'expired':'off'}this.ui()};
@@ -80,7 +80,7 @@ const DRV={tok:null,exp:0,tc:null,state:'off',busy:false,again:false,timer:null,
   try{const me=await(await this.api('https://www.googleapis.com/drive/v3/about?fields=user')).json();const em=me.user?.emailAddress||'';const owner=LS.get('pc-owner','');
    if(owner&&em&&owner!==em&&TYPES.some(t=>S[t].size)){modal({title:'Outra conta Google',body:`<p>Este aparelho tem dados do planner de <b>${esc(owner)}</b>. Você entrou como <b>${esc(em)}</b>.</p><p>Para não misturar os dados de duas pessoas, posso limpar este aparelho e carregar os dados de ${esc(em)} do Drive. Os dados de ${esc(owner)} continuam seguros no Drive dela/dele.</p>`,saveTxt:'Limpar aparelho e carregar '+esc(em),
      save:async()=>{LS.set('pc-welcome',true);await STORE.wipe();this.meta={folder:null,known:{},dirty:[]};this.saveMeta();LS.set('pc-owner',em);this.email=em;LS.set('pc-email',em);render();this.sync()},onCancel:()=>this.disconnect(true)});return}
-   if(em){LS.set('pc-owner',em);this.email=em;LS.set('pc-email',em)}LS.set('pc-welcome',true);render()}catch(e){}
+   if(em){LS.set('pc-owner',em);this.email=em;LS.set('pc-email',em)}LS.set('pc-welcome',true);await LIC.verificar();render()}catch(e){}
   this.sync()},
  disconnect(keep){try{if(this.tok&&window.google)google.accounts.oauth2.revoke(this.tok,()=>{})}catch(e){}this.tok=null;this.exp=0;try{sessionStorage.removeItem('pc-tok')}catch(e){}if(!keep){this.email='';LS.del('pc-email')}this.state='off';this.ui()},
  async api(url,opt={}){if(!this.tok||Date.now()>this.exp){this.tok=null;throw{code:401}}const r=await fetch(url,{...opt,headers:{...(opt.headers||{}),Authorization:'Bearer '+this.tok}});
@@ -99,7 +99,7 @@ const DRV={tok:null,exp:0,tc:null,state:'off',busy:false,again:false,timer:null,
   if(k){const r=await(await this.api(`https://www.googleapis.com/upload/drive/v3/files/${k.id}?uploadType=media&fields=id,modifiedTime`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:data})).json();return r}
   const b='plannerb'+Math.random().toString(36).slice(2);const mp=`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({name,parents:[this.meta.folder],mimeType:'application/json'})}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${data}\r\n--${b}--`;
   return(await this.api('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,modifiedTime',{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+b},body:mp})).json()},
- async sync(){if(DEMO||!this.tok)return;if(this.busy){this.again=true;return}this.busy=true;this.state='sync';this.ui();let changed=false;
+ async sync(){if(DEMO||!this.tok)return;if(BETA){this.state='beta';this.ui();return}if(this.busy){this.again=true;return}this.busy=true;this.state='sync';this.ui();let changed=false;
   try{const fo=await this.folder();const q=encodeURIComponent(`'${fo}' in parents and trashed=false`);
    const l=await(await this.api(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,modifiedTime)&pageSize=200`)).json();const files=(l.files||[]).filter(f=>/^planner-[\w-]+\.json$/.test(f.name));
    for(const f of files){const k=this.meta.known[f.name];if(!k||k.mt!==f.modifiedTime||k.id!==f.id){const j=await(await this.api(`https://www.googleapis.com/drive/v3/files/${f.id}?alt=media`)).json();if(this.merge(j,f.name))changed=true;this.meta.known[f.name]={id:f.id,mt:f.modifiedTime}}}
@@ -113,7 +113,7 @@ const DRV={tok:null,exp:0,tc:null,state:'off',busy:false,again:false,timer:null,
   const l=await(await this.api(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id)`)).json();if(l.files?.[0])return l.files[0].id;
   return(await(await this.api('https://www.googleapis.com/drive/v3/files?fields=id',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'Cópias de segurança',mimeType:'application/vnd.google-apps.folder',parents:[fo]})})).json()).id},
  async listBackups(){const bf=await this.bkFolder();const q=encodeURIComponent(`'${bf}' in parents and trashed=false`);return((await(await this.api(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,createdTime,size)&orderBy=createdTime desc&pageSize=100`)).json()).files||[])},
- async backup(force){if(DEMO||!this.tok)return;const last=LS.get('pc-lastbk',{});const novaVer=last.v!==APP_VERSION;if(!force&&!novaVer&&Date.now()-(last.t||0)<7*864e5)return;
+ async backup(force){if(DEMO||BETA||!this.tok)return;const last=LS.get('pc-lastbk',{});const novaVer=last.v!==APP_VERSION;if(!force&&!novaVer&&Date.now()-(last.t||0)<7*864e5)return;
   if(!TYPES.some(t=>t!=='cfg'&&[...S[t].values()].some(live)))return;const name=`backup-${today()}-v${APP_VERSION}.json`;const ls=await this.listBackups();
   if(!force&&ls.some(f=>f.name===name)){LS.set('pc-lastbk',{t:Date.now(),v:APP_VERSION});return}
   const body={app:'planner-do-professor',tipo:'copia-de-seguranca',versao:APP_VERSION,dataVersion:DATA_VERSION,data:new Date().toISOString(),dados:{}};TYPES.forEach(t=>body.dados[t]=[...S[t].values()]);
@@ -131,7 +131,7 @@ const DRV={tok:null,exp:0,tc:null,state:'off',busy:false,again:false,timer:null,
 function setSync(){DRV.ui()}
 function banner(msg,kind,btn){$('#banner').innerHTML=msg?`<div class="alert ${kind||''}">${ic('alert')}<span class="sp">${esc(msg)}</span>${btn||''}</div>`:''}
 function topBanner(){if(BETA&&!DEMO){banner('VERSÃO DE TESTE: aqui conferimos as melhorias antes de liberar para todos. Os dados daqui são separados e não vão para o Drive — use a turma modelo.','amb','<a class="btn sm" href="../">Ir para a versão oficial</a>');return}const volta=arquivado()?`<button class="btn sm" data-act="voltaAno">Voltar para ${anoAtivo()}</button>`:'';
- if(DEMO)banner('Você está na TURMA MODELO: dados fictícios para conhecer cada recurso. Explore à vontade — nada aqui é salvo.'+(arquivado()?' Consultando '+viewAno()+' (arquivado).':''),'amb',volta+'<button class="btn sm" data-act="sairDemo">Sair da turma modelo</button>');
+ if(DEMO)banner('Você está na TURMA MODELO: dados fictícios para testar à vontade: mude o que quiser e veja funcionando. Nada é salvo, o Drive e a IA ficam desligados e, ao sair ou recarregar, tudo volta ao original.'+(arquivado()?' Consultando '+viewAno()+' (arquivado).':''),'amb',volta+'<button class="btn sm" data-act="sairDemo">Sair da turma modelo</button>');
  else if(arquivado())banner('Consultando o ano letivo de '+viewAno()+' (arquivado, somente consulta).','info',`<button class="btn sm" data-act="voltaAno">Voltar para ${anoAtivo()}</button>`);
  else if(DRV.state==='preview')banner('Prévia dentro do Claude: aqui os dados ficam só neste navegador. No endereço oficial do app, cada professor entra com o próprio Google e salva no próprio Drive.','info');
  else banner('')}
@@ -151,7 +151,7 @@ document.addEventListener('focusout',()=>setTimeout(()=>{if(pendR&&!typing()&&!$
 
 /* ---------- ferramentas grátis: ditado, corretor, IA opcional do próprio professor ---------- */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-const GEM={key:()=>LS.get('pc-gemini',''),on:()=>!!LS.get('pc-gemini','')};
+const GEM={key:()=>DEMO?'':LS.get('pc-gemini',''),on:()=>!DEMO&&!!LS.get('pc-gemini','')};
 
 /* ---------- preferências ---------- */
 const MODS={agenda:'Agenda e eventos',chamada:'Chamada do dia',planos:'Planos de aula',grade:'Grade e horários',notas:'Notas',relatorios:'Relatórios',evolucao:'Evolução (gráficos)',reunioes:'Reuniões',bncc:'BNCC',anotacoes:'Anotações e tarefas'};
@@ -218,6 +218,7 @@ function render(){applyTheme();VIEW=(location.hash.slice(1)||'inicio');if(!V[VIE
   const item=NAV.find(n=>n[0]===VIEW);$('#ttl').textContent=item?item[1]:'';topBanner();DRV.ui();
   const mn=$('#main');mn.onclick=mn.oninput=mn.onchange=null;
   if(!READY){mn.innerHTML='<div class="loading"><svg class="owl big bob"><use href="#owl"/></svg><p>Abrindo seu planner…</p></div>';return}
+  const gate=!DEMO&&LIC.ligada()&&!LIC.valida();document.body.classList.toggle('gated',gate);if(gate){mn.innerHTML=LIC.tela();LIC.wire();return}
   if(!DEMO&&CONF.googleClientId&&!DRV.tok&&!LS.get('pc-welcome',false)&&!TYPES.some(t=>[...S[t].values()].some(o=>live(o)&&o.id!=='meta'))){mn.innerHTML=welcomeHtml();return}
   try{mn.innerHTML=V[VIEW]();(A[VIEW]||(()=>{}))()}catch(e){console.error(e);mn.innerHTML=`<div class="alert">Algo deu errado nesta tela: ${esc(e.message)}</div>`}
   $('#side').classList.remove('open')}
@@ -264,7 +265,7 @@ ACT.search=()=>{const m=modal({title:'Buscar em tudo',wide:true,body:`<input id=
    all('anot').forEach(p=>has(p.titulo,p.texto)&&hits.push(['Anotação',p.titulo||strip(p.texto).slice(0,60),()=>editAnot(p.id)]));
    r.innerHTML=hits.slice(0,40).map((h,i)=>`<div class="li click" data-i="${i}"><span class="chip">${esc(h[0])}</span><span>${esc(h[1])}</span></div>`).join('')||'<p class="mut">Nada encontrado neste ano letivo.</p>';
    r.onclick=e=>{const i=e.target.closest('[data-i]')?.dataset.i;if(i!=null){m.close();hits[i][2]()}}}}})};
-document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();ACT.search()}});
+document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();if(!document.body.classList.contains('gated'))ACT.search()}});
 
 /* ---------- BNCC ---------- */
 const BN={data:null,p:null,load(){if(!this.p)this.p=fetch('bncc.json').then(r=>r.json()).then(d=>{this.data=d;this.map=new Map(d.hab.map(h=>[h[0],h]));return d});return this.p},
@@ -334,7 +335,7 @@ async function ltCheck(el){if(!el)return;const{text,segs}=textMap(el);if(!text.t
   ms.forEach(y=>{if(y!==x&&y.node===x.node&&y.lo>x.lo)y.lo+=d});a.closest('.li').remove();el.dispatchEvent(new Event('input',{bubbles:true}));if(!$('.li',out))out.innerHTML='<div class="alert info">'+ic('check')+'<span>Tudo corrigido!</span></div>'})}
 
 /* IA opcional: Gemini com a chave gratuita do PRÓPRIO professor (fica só no aparelho dele) */
-async function gemini(prompt){const key=GEM.key();if(!key)throw{msg:'Sem chave'};let last;
+async function gemini(prompt){if(DEMO)throw{msg:'Na turma modelo a IA fica desligada. Use no seu planner, com a sua chave.'};const key=GEM.key();if(!key)throw{msg:'Sem chave'};let last;
  for(const model of [LS.get('pc-gemini-model','')||'gemini-2.5-flash','gemini-flash-latest']){const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify({contents:[{role:'user',parts:[{text:prompt}]}]})});
   if(r.status===404){last={msg:'Modelo indisponível'};continue}if(r.status===400||r.status===403)throw{msg:'Chave inválida ou sem permissão. Confira em Configurações.'};if(r.status===429)throw{msg:'Limite gratuito da sua chave atingido. Tente mais tarde.'};if(!r.ok)throw{msg:'Erro '+r.status};
   const j=await r.json();return(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('')}throw last}
@@ -415,7 +416,48 @@ function welcomeHtml(){return`<div class="welcome"><div class="box"><svg class="
  <p class="mut">Chamada, planos de aula com BNCC, notas, relatórios e reuniões — no PC e no celular. Entre com a <b>sua</b> conta Google: seu planner fica guardado no <b>seu</b> Google Drive e aparece igual em qualquer aparelho.</p>
  <button class="btn gbtn" data-act="drive"><svg viewBox="0 0 48 48" width="20" height="20"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.6 13.2l7.8 6.1C12.3 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.2 7-17.6z"/><path fill="#FBBC05" d="M10.4 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.8-6.1C1 16.5 0 20.1 0 24s1 7.5 2.6 10.8l7.8-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.7-4.1-13.6-9.8l-7.8 6.1C6.6 42.6 14.6 48 24 48z"/></svg> Entrar com Google</button>
  <button class="btn soft" data-act="demo">${ic('spark')} Conhecer pela turma modelo</button>
- <button class="btn" data-act="semConta">Usar sem conta (só neste aparelho)</button>
+ ${LIC.ligada()?'':'<button class="btn" data-act="semConta">Usar sem conta (só neste aparelho)</button>'}
  <p class="small mut" style="margin-top:16px">O app só enxerga os arquivos que ele mesmo cria no seu Drive. Ninguém mais tem acesso aos seus dados.</p></div></div>`}
-ACT.semConta=()=>{LS.set('pc-welcome',true);render()};
+ACT.semConta=()=>{if(LIC.ligada())return;LS.set('pc-welcome',true);render()};
+/* ---------- licença: chave única por venda ----------
+   Sem licença válida só a turma modelo abre. A chave é usada uma vez e fica presa à conta Google;
+   depois disso basta entrar com o Google. A verificação é refeita a cada 3 dias e vale 30 dias sem internet. */
+const LIC={
+ ligada:()=>!!CONF.licencaUrl,
+ get:()=>LS.get('pc-lic',null),
+ valida(){const l=this.get();if(!l||!l.ok)return false;const em=(DRV.email||LS.get('pc-owner','')).toLowerCase();if(em&&l.email&&l.email!==em)return false;return Date.now()-(l.t||0)<30*864e5},
+ async chamar(p){if(!DRV.tok)throw{motivo:'login'};const r=await fetch(CONF.licencaUrl,{method:'POST',body:JSON.stringify({...p,tok:DRV.tok})});return r.json()},
+ msg:null,
+ async verificar(force){if(!this.ligada()||!DRV.tok)return;const l=this.get();if(!force&&l&&l.ok&&this.valida()&&Date.now()-(l.t||0)<3*864e5)return;
+  try{const r=await this.chamar({acao:'verificar'});if(r.ok){LS.set('pc-lic',{ok:true,email:r.email,tipo:r.tipo,t:Date.now()});this.msg=null}
+   else if(r.motivo==='sem'||r.motivo==='bloqueada'){LS.set('pc-lic',{ok:false,email:r.email,motivo:r.motivo,t:Date.now()});this.msg=r.motivo==='bloqueada'?'bloqueada':null}}
+  catch(e){/* sem internet: segue valendo o que já estava guardado */}},
+ tela(){const l=this.get(),logado=!!DRV.tok,em=DRV.email||'';
+  let corpo;
+  if(!logado)corpo=`<p class="mut">Para usar o planner com os seus dados, entre com a <b>sua</b> conta Google. Na primeira vez, você digita a chave de liberação que recebeu na compra — depois disso, é só entrar.</p>
+   ${(welcomeHtml().match(/<button class="btn gbtn"[\s\S]*?<\/button>/)||[''])[0]}`;
+  else if(l&&l.motivo==='bloqueada')corpo=`<div class="alert">A licença da conta <b>${esc(em)}</b> está bloqueada. Fale com quem vendeu o planner. Seus dados continuam guardados no seu Google Drive.</div>`;
+  else corpo=`<p class="mut">Olá${em?', <b>'+esc(em)+'</b>':''}! Digite a <b>chave de liberação</b> que você recebeu na compra. Ela é usada uma única vez e fica ligada a esta conta Google.</p>
+   <input id="licK" placeholder="PLAN-XXXX-XXXX" autocomplete="off" autocapitalize="characters" style="text-align:center;font-size:20px;letter-spacing:2px;margin-top:6px">
+   <div id="licE" class="small" style="color:var(--bad,#c33);min-height:20px;margin-top:6px"></div>
+   <button class="btn pri" data-lic="ativar">${ic('check')} Ativar meu planner</button>
+   <p class="small mut" style="margin-top:8px">Entrou com a conta errada? <a href="#" data-lic="trocar">Trocar de conta</a></p>`;
+  return`<div class="welcome"><div class="box"><svg class="owl bob"><use href="#owl"/></svg><h2>Planner do Professor</h2>${corpo}
+   <button class="btn soft" data-act="demo">${ic('spark')} Conhecer pela turma modelo</button>
+   <p class="small mut" style="margin-top:16px">A turma modelo é livre para testar. Seus dados ficam só no seu Google Drive.</p></div></div>`},
+ wire(){const mn=$('#main');mn.onclick=async e=>{const b=e.target.closest('[data-lic]');if(!b)return;e.preventDefault();
+   if(b.dataset.lic==='trocar'){DRV.disconnect();LS.del('pc-lic');render();return}
+   const k=($('#licK').value||'').toUpperCase().replace(/[^A-Z0-9]/g,'');const er=$('#licE');
+   if(k.length<8){er.textContent='Digite a chave completa.';return}
+   b.disabled=true;er.textContent='Conferindo…';
+   try{const r=await this.chamar({acao:'ativar',chave:k});
+    if(r.ok){LS.set('pc-lic',{ok:true,email:r.email,tipo:r.tipo,t:Date.now()});toast('Planner liberado! Bom trabalho 🦉');render();return}
+    er.textContent={invalida:'Chave não encontrada. Confira se digitou certo.',usada:'Esta chave já foi usada por outra conta Google.',bloqueada:'Esta chave está bloqueada.',limite:'Muitas tentativas. Espere um pouco e tente de novo.',login:'Sua sessão expirou — entre com o Google de novo.'}[r.motivo]||'Não consegui ativar agora. Tente de novo.'}
+   catch(err){er.textContent=err&&err.motivo==='login'?'Sua sessão expirou — entre com o Google de novo.':'Sem conexão com a internet. Tente de novo.'}
+   b.disabled=false};
+  const i=$('#licK');if(i){i.focus();i.onkeydown=e=>{if(e.key==='Enter')$('[data-lic=ativar]').click()}}}
+};
+/* Turma modelo: área de testes. Nada é gravado; ações que mexem no Drive, na IA ou no aparelho ficam bloqueadas. */
+const DEMO_BLOQ={driveOff:'o Drive',syncNow:'o Drive',drive:'o Drive',gemSave:'a IA',gemDel:'a IA',limparAparelho:'apagar dados',bkAgora:'as cópias de segurança',bkRest:'as cópias de segurança',importar:'restaurar backup'};
+function demoGuard(){for(const k in DEMO_BLOQ){const f=ACT[k];if(!f||f._g)continue;const g=function(...x){if(DEMO){toast('Na turma modelo, '+DEMO_BLOQ[k]+' não funciona — saia dela para usar.');return}return f.apply(this,x)};g._g=1;ACT[k]=g}}
 const V={},A={};

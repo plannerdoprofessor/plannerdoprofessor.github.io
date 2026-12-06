@@ -93,7 +93,7 @@ A.config=()=>{const bl=$('#bkList');if(bl&&DRV.tok)DRV.listBackups().then(fs=>{b
  $$('[data-ay]').forEach(el=>el.addEventListener('change',()=>{saveAnoCfg({[el.dataset.ay]:el.type==='number'?+el.value:el.value});if(el.type==='number')render()}));
  $$('[data-mod]').forEach(el=>el.addEventListener('change',()=>{const m=Object.assign({},prefs().mods,{[el.dataset.mod]:el.checked});savePrefs({mods:m});render()}));
  $('#pers')?.addEventListener('change',e=>{const r=e.target.closest('[data-i]');if(!r)return;const ps=clone(prefs().periodos||[]);ps[+r.dataset.i][e.target.dataset.pp]=e.target.value;saveAnoCfg({periodos:ps})});
- $('#impF').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const o=JSON.parse(await f.text());if(!o||!o.dados)throw 0;
+ $('#impF').onchange=async e=>{const f=e.target.files[0];if(!f)return;if(DEMO){e.target.value='';toast('Na turma modelo, restaurar backup não funciona — saia dela para usar.');return}try{const o=JSON.parse(await f.text());if(!o||!o.dados)throw 0;
   confirmBox('Restaurar este backup? Registros iguais ficam com a versão mais recente; os demais são mantidos.',()=>{let n=0;TYPES.forEach(t=>(o.dados[t]||[]).forEach(x=>{if(x&&x.id){const c=S[t].get(x.id);if(!c||(x.upd||0)>=(c.upd||0)){S[t].set(x.id,x);DRV.mark(fileOf(t,x));n++}}}));STORE.saveAll();toast(n+' registros restaurados');render()},'Restaurar')}catch(x){toast('Arquivo de backup inválido')}}};
 ACT.perfil=b=>{savePrefs({perfil:b.dataset.v});render()};
 ACT.modo=b=>{savePrefs({modo:b.dataset.v});render()};ACT.cor=b=>{savePrefs({cor:b.dataset.v});render()};ACT.acc=b=>{savePrefs({acc:b.dataset.v});render()};
@@ -111,8 +111,8 @@ ACT.limparAparelho=()=>modal({title:'Apagar dados deste aparelho',body:`<p>Isso 
  save:md=>{if(form(md).c!=='APAGAR'){toast('Digite APAGAR para confirmar');return false}DRV.disconnect();STORE.wipe().then(()=>{DRV.meta={folder:null,known:{},dirty:[]};DRV.saveMeta();LS.del('pc-owner');toast('Dados apagados deste aparelho');render()})}});
 
 /* ---------------- TURMA MODELO (dados fictícios, nunca salvos) ---------------- */
-ACT.demo=async()=>{if(DEMO)return;toast('Abrindo a turma modelo…');try{await BN.load()}catch(e){}REAL={maps:{},VIEWANO,TURMA};TYPES.forEach(t=>{REAL.maps[t]=S[t];S[t]=new Map()});DEMO=true;VIEWANO=null;buildDemo();SUB={};go('inicio')};
-ACT.sairDemo=()=>{if(!DEMO)return;TYPES.forEach(t=>S[t]=REAL.maps[t]);VIEWANO=REAL.VIEWANO;TURMA=REAL.TURMA;DEMO=false;REAL=null;SUB={};toast('Você saiu da turma modelo');go('inicio')};
+ACT.demo=async()=>{if(DEMO)return;demoGuard();toast('Abrindo a turma modelo…');try{await BN.load()}catch(e){}REAL={maps:{},VIEWANO,TURMA};TYPES.forEach(t=>{REAL.maps[t]=S[t];S[t]=new Map()});DEMO=true;VIEWANO=null;buildDemo();SUB={};go('inicio')};
+ACT.sairDemo=()=>{if(!DEMO)return;TYPES.forEach(t=>S[t]=REAL.maps[t]);VIEWANO=REAL.VIEWANO;TURMA=REAL.TURMA;DEMO=false;REAL=null;SUB={};applyTheme();toast('Você saiu da turma modelo — tudo voltou ao seu planner');go('inicio')};
 function buildDemo(){const hj=today(),Y=hj.slice(0,4),P=String(+Y-1);const rnd=(()=>{let s=7;return()=>(s=(s*9301+49297)%233280)/233280})();
  const mk=(t,o)=>{o.id=o.id||uid();o.upd=Date.now();S[t].set(o.id,o);return o};
  mk('cfg',{id:'prefs',nome:'Professora Modelo',tema:'coruja',modo:'auto',media:6,anoAtual:Y,mods:{},perfil:'misto'});
