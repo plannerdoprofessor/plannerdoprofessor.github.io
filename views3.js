@@ -108,9 +108,14 @@ function buildDemo(){const hj=today(),Y=hj.slice(0,4),P=String(+Y-1);const rnd=(
  mk('cfg',{id:'ano-'+Y,ini:Y+'-02-03',fim:Y+'-12-12',periodos:[{nome:'1º bimestre',ini:Y+'-02-03',fim:Y+'-04-17'},{nome:'2º bimestre',ini:Y+'-04-22',fim:Y+'-07-03'},{nome:'3º bimestre',ini:Y+'-07-21',fim:Y+'-09-30'},{nome:'4º bimestre',ini:Y+'-10-01',fim:Y+'-12-12'}]});
  const E1=mk('escolas',{nome:'EMEF Monteiro Lobato (modelo)',sigla:'Monteiro Lobato',rede:'Municipal',contato:'Coord. Márcia',horario:[{nome:'Entrada / acolhida',ini:'07:00',fim:'07:15'},{nome:'Lanche',ini:'09:30',fim:'09:50'},{nome:'Recreio',ini:'09:50',fim:'10:10'},{nome:'Saída manhã',ini:'11:30',fim:'11:45',obs:'Conferir quem busca'},{nome:'Entrada tarde',ini:'13:00',fim:'13:10'},{nome:'Saída tarde',ini:'17:00',fim:'17:15'}]});
  const E2=mk('escolas',{nome:'Colégio Primavera (modelo)',sigla:'Primavera',rede:'Particular',horario:[{nome:'Entrada',ini:'13:00',fim:'13:10'},{nome:'Intervalo',ini:'15:00',fim:'15:20'},{nome:'Saída',ini:'17:00',fim:'17:10'}]});
+ mk('cfg',{id:'materias',lista:[...materias().filter(m=>m.tipo!=='vaga').map(m=>m.nome==='Matemática'?{...m,bg:'#2563eb'}:m.nome==='Arte'?{...m,bg:'#fde68a',fg:'#7c2d12'}:m),
+  {id:'mrob',nome:'Robótica',sigla:'ROB',bg:'#111827',fg:'#a3e635',tipo:'aula',escola:E2.id},
+  {id:'mesp1',nome:'Ed. Física (especialista)',sigla:'EDF',bg:'#fed7aa',fg:'#7c2d12',tipo:'vaga',escola:E1.id},
+  {id:'mesp2',nome:'Inglês (especialista)',sigla:'ING',bg:'#bfdbfe',fg:'#1e3a8a',tipo:'vaga',escola:E1.id},
+  {id:'mhtpc',nome:'HTPC / estudo',sigla:'HTPC',bg:'#e2e8f0',fg:'#1d2327',tipo:'vaga',escola:''}]});
  const T1=mk('turmas',{ano:Y,nome:'3º ano A',escola:E1.id,etapa:'EF',serie:'3',turno:'Manhã',regime:'bimestral',tipoNota:'num',media:6,max:10,comps:COMPS_EF1});
  const T2=mk('turmas',{ano:Y,nome:'Infantil 5',escola:E1.id,etapa:'EI',serie:'p',turno:'Tarde',regime:'semestral',tipoNota:'conceito',comps:CAMPOS});
- const T3=mk('turmas',{ano:Y,nome:'7º ano B',escola:E2.id,etapa:'EF',serie:'7',turno:'Tarde',regime:'trimestral',tipoNota:'num',media:7,max:10,comps:['Matemática']});
+ const T3=mk('turmas',{ano:Y,nome:'7º ano B',escola:E2.id,etapa:'EF',serie:'7',turno:'Tarde',regime:'trimestral',tipoNota:'num',media:7,max:10,comps:['Matemática','Robótica']});
  // ano anterior (arquivado)
  const TP=mk('turmas',{ano:P,nome:'2º ano A',escola:E1.id,etapa:'EF',serie:'2',turno:'Manhã',regime:'bimestral',tipoNota:'num',media:6,max:10,comps:COMPS_EF1});
  const n1=['Ana Clara Souza','Bernardo Lima','Cecília Rocha','Davi Martins','Elisa Fernandes','Gabriel Costa','Helena Alves','Isaac Pereira'];
@@ -122,8 +127,9 @@ function buildDemo(){const hj=today(),Y=hj.slice(0,4),P=String(+Y-1);const rnd=(
  // grade
  const per=[{ini:'07:00',fim:'07:50'},{ini:'07:50',fim:'08:40'},{ini:'08:40',fim:'09:30'},{ini:'10:10',fim:'11:00'},{ini:'11:00',fim:'11:30'},{ini:'13:10',fim:'14:10'},{ini:'14:10',fim:'15:00'},{ini:'15:20',fim:'16:10'},{ini:'16:10',fim:'17:00'}];
  const pl=[['Língua Portuguesa','Matemática','Ciências','Língua Portuguesa','Arte'],['Matemática','Língua Portuguesa','História','Educação Física','Matemática'],['Língua Portuguesa','Geografia','Matemática','Ciências','Língua Portuguesa'],['Matemática','Língua Portuguesa','Arte','História','Educação Física'],['Língua Portuguesa','Matemática','Geografia','Matemática','Ensino Religioso']];
- const cel={};for(let d=1;d<=5;d++){pl[d-1].forEach((c,i)=>cel[d+'_'+i]={turma:T1.id,comp:c,cor:CORES[COMPS_EF1.indexOf(c)%CORES.length]});
-  if(d%2)[5,6,7,8].forEach((i,k)=>cel[d+'_'+i]={turma:T2.id,comp:CAMPOS[(d+k)%5],cor:'#bb3f74'});else[5,6,7,8].forEach(i=>cel[d+'_'+i]={turma:T3.id,comp:'Matemática',cor:'#1b6aa0',sala:'Sala 12'})}
+ const cel={};for(let d=1;d<=5;d++){pl[d-1].forEach((c,i)=>cel[d+'_'+i]=c==='Educação Física'?{turma:T1.id,comp:'Ed. Física (especialista)',ativ:'Correção de cadernos',esp:'Prof. Marcos'}:{turma:T1.id,comp:c});
+  if(d%2)[5,6,7,8].forEach((i,k)=>cel[d+'_'+i]={turma:T2.id,comp:CAMPOS[(d+k)%5],cor:'#bb3f74'});else[5,6,7,8].forEach(i=>cel[d+'_'+i]=i===8&&d===4?{turma:T3.id,comp:'Robótica',sala:'Laboratório'}:{turma:T3.id,comp:'Matemática',sala:'Sala 12'})}
+ cel['3_4']={turma:T1.id,comp:'Inglês (especialista)',ativ:'Planejamento semanal',esp:'Teacher Ana'};cel['5_4']={comp:'HTPC / estudo',ativ:'Reunião com a coordenação'};
  mk('cfg',{id:'grade-'+Y,dias:[1,2,3,4,5],per,cel});
  // chamadas
  const obs=['Participou bastante da roda de conversa','Ajudou um colega com a atividade','Chegou cansado(a), melhorou depois do recreio','Ficou agitado(a) na troca de atividade','Leu o texto em voz alta com fluência','Conflito no recreio — conversamos e resolveram','Concentrado(a) na atividade de matemática','Trouxe uma novidade para a roda'];

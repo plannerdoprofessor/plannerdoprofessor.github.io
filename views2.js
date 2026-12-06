@@ -26,11 +26,17 @@ function editTurma(id){const t=id?get('turmas',id):{etapa:'EF',serie:'1',regime:
   ${F('Turno',sel('turno',['','Manhã','Tarde','Integral','Noite'],t.turno))}${F('Sala',inp('sala',t.sala))}
   ${F('Regime de avaliação',sel('regime',[['bimestral','Bimestral (4)'],['trimestral','Trimestral (3)'],['semestral','Semestral (2)'],['anual','Anual (1)']],t.regime))}
   ${F('Tipo de nota',sel('tipoNota',[['num','Numérica (0 a 10)'],['conceito','Conceito / parecer']],t.tipoNota))}${F('Média mínima',inp('media',t.media,'number','step="0.5"'))}${F('Nota máxima',inp('max',t.max||10,'number'))}
-  ${F('Disciplinas / campos de experiência <small>(uma por linha — se vazio, uso o padrão da etapa)</small>',ta('comps',(t.comps||[]).join('\n'),'id="tC" style="min-height:150px"'),'full')}</div>
-  <button class="btn sm soft" type="button" data-pad>Preencher com o padrão da etapa</button>`,
-  onOpen:md=>{$('[data-pad]',md).onclick=()=>{const e=$('#tE',md).value,a=$('[name=serie]',md).value;$('#tC',md).value=compsDe({etapa:e,serie:+a||0}).join('\n')};
+  <div class="full"><span class="b small mut">Matérias / campos de experiência desta turma <small>(as cores vêm do cadastro de matérias)</small></span><div class="chips" id="tCh" style="margin-top:8px"></div>
+  <div class="row" style="margin-top:8px"><button class="btn sm soft" type="button" data-nmat>${ic('plus')}Nova matéria</button><button class="btn sm" type="button" data-pad>Marcar o padrão da etapa</button></div></div></div>`,
+  onOpen:md=>{let sel_=new Set((t.comps&&t.comps.length?t.comps:(id?compsDe(t):compsDe({etapa:t.etapa,serie:+t.serie||0}))).map(nk));const extras=(t.comps||[]).filter(c=>!mat(c));
+   const draw=()=>{const e=$('#tEs',md).value;const et=$('#tE',md).value;const ms=[...materias().filter(m=>m.tipo!=='vaga'&&(!m.escola||!e||m.escola===e)).map(m=>m.nome),...extras].filter(n=>et==='EI'||!CAMPOS.some(c=>nk(c)===nk(n))||sel_.has(nk(n)));
+    $('#tCh',md).innerHTML=ms.map(n=>`<label class="mchk" style="padding:4px 8px;border:2px solid ${sel_.has(nk(n))?'var(--pri)':'var(--line)'};border-radius:12px"><input type="checkbox" data-m="${esc(n)}" ${sel_.has(nk(n))?'checked':''}>${matChip(n)}</label>`).join('')};draw();
+   $('#tCh',md).onchange=e=>{const n=e.target.dataset.m;if(!n)return;e.target.checked?sel_.add(nk(n)):sel_.delete(nk(n));draw()};$('#tEs',md).addEventListener('change',draw);$('#tE',md).addEventListener('change',draw);
+   $('[data-pad]',md).onclick=()=>{sel_=new Set(compsDe({etapa:$('#tE',md).value,serie:+$('[name=serie]',md).value||0}).map(nk));draw()};
+   $('[data-nmat]',md).onclick=()=>editMateria(null,m=>{sel_.add(nk(m.nome));draw()});
+   md._comps=()=>$$('#tCh [data-m]',md).filter(x=>x.checked).map(x=>x.dataset.m);
    $('[data-nesc]',md).onclick=()=>editEscola(null,e=>{$('#tEs',md).innerHTML=escolaOpts('—').map(([v,l])=>`<option value="${esc(v)}">${esc(l)}</option>`).join('');$('#tEs',md).value=e.id})},
-  save:md=>{const f=form(md);if(!f.nome){toast('Dê um nome à turma');return false}f.comps=f.comps.split('\n').map(x=>x.trim()).filter(Boolean);const o=put('turmas',Object.assign(t,f));setTurma(o.id);toast('Turma salva');render()}})}
+  save:md=>{const f=form(md);if(!f.nome){toast('Dê um nome à turma');return false}f.comps=md._comps();const o=put('turmas',Object.assign(t,f));setTurma(o.id);toast('Turma salva');render()}})}
 function editAluno(id){const a=id?get('alunos',id):{turma:SUB.turma||curTurma(),resp:[{}]};if(!a)return;if(!turmas().length){toast('Crie uma turma primeiro');editTurma();return}
  const resp=(a.resp&&a.resp.length?a.resp:[{}]);let foto=a.foto||'';
  const rr=(r,i)=>`<div class="fg rr" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-bottom:8px">${F('Responsável',`<input data-r="nome" value="${esc(r.nome||'')}">`)}${F('Parentesco',`<input data-r="par" value="${esc(r.par||'')}" placeholder="mãe, pai, avó…">`)}${F('Telefone',`<input data-r="tel" type="tel" value="${esc(r.tel||'')}">`)}${F('E-mail',`<input data-r="mail" type="email" value="${esc(r.mail||'')}">`)}</div>`;

@@ -159,6 +159,18 @@ const CAMPOS=['O eu, o outro e o nós','Corpo, gestos e movimentos','Traços, so
 const COMPS_EF1=['Língua Portuguesa','Matemática','Ciências','História','Geografia','Arte','Educação Física','Ensino Religioso'];
 const COMPS_EF2=['Língua Portuguesa','Matemática','Ciências','História','Geografia','Arte','Educação Física','Língua Inglesa','Ensino Religioso'];
 function compsDe(t){return (t?.comps&&t.comps.length)?t.comps:(t?.etapa==='EI'?CAMPOS:(+(t?.serie)>5?COMPS_EF2:COMPS_EF1))}
+/* ---------- cadastro de matérias: cor e configuração únicas, usadas em todo o app ---------- */
+const MAT_PAD=[['Língua Portuguesa','LP','#e11d48'],['Matemática','MAT','#1d4ed8'],['Ciências','CIE','#15803d'],['História','HIS','#a16207'],['Geografia','GEO','#0f766e'],['Arte','ART','#7c3aed'],['Educação Física','EDF','#ea580c'],['Língua Inglesa','ING','#1e3a8a'],['Ensino Religioso','ER','#b45309'],
+ ['O eu, o outro e o nós','EO','#db2777'],['Corpo, gestos e movimentos','CG','#16a34a'],['Traços, sons, cores e formas','TS','#9333ea'],['Escuta, fala, pensamento e imaginação','EF','#0284c7'],['Espaços, tempos, quantidades, relações e transformações','ET','#ca8a04'],
+ ['Aula de especialista','ESP','#cbd5e1','vaga','#1d2327'],['HTPC / estudo','HTPC','#e2e8f0','vaga','#1d2327']];
+const nk=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().replace(/\s+/g,' ');
+function materias(){const c=get('cfg','materias');return c?.lista||MAT_PAD.map(([nome,sigla,bg,tipo,fg])=>({id:nk(nome).replace(/[^a-z0-9]+/g,'-'),nome,sigla,bg,fg:fg||'',tipo:tipo||'aula',escola:''}))}
+const mat=nome=>{const k=nk(nome);return k?materias().find(m=>nk(m.nome)===k):null};
+function matCor(nome,leg){const m=mat(nome);const bg=m?.bg||leg||avColor(nome||'?');const fg=m?.fg||(lum(bg)>.45?'#1d2327':'#ffffff');return{bg,fg,m,vaga:m?.tipo==='vaga'}}
+const matChip=(nome,cls='')=>{if(!nome)return'';const{bg,fg,vaga}=matCor(nome);return`<span class="mchip ${vaga?'vaga':''} ${cls}" style="background:${bg};color:${fg}">${esc(nome)}</span>`};
+function saveMaterias(lista){put('cfg',{id:'materias',lista},{now:1})}
+const AUTO_COR=['#e11d48','#1d4ed8','#15803d','#7c3aed','#ea580c','#0f766e','#a16207','#db2777','#0284c7','#4d7c0f','#86198f','#334155'];
+function ensureMat(nome,escola){nome=String(nome||'').trim();if(!nome||mat(nome))return;const l=clone(materias());l.push({id:uid(),nome,sigla:'',bg:AUTO_COR[l.length%AUTO_COR.length],fg:'',tipo:'aula',escola:escola||''});saveMaterias(l)}
 
 /* ---------- navegação ---------- */
 const NAV=[['inicio','Início','home'],['agenda','Agenda e eventos','cal'],['chamada','Chamada do dia','check'],['planos','Planos de aula','book'],['grade','Grade e horários','grid'],
