@@ -80,7 +80,7 @@ const DRV={tok:null,exp:0,tc:null,state:'off',busy:false,again:false,timer:null,
   this.sync()},
  disconnect(keep){try{if(this.tok&&window.google)google.accounts.oauth2.revoke(this.tok,()=>{})}catch(e){}this.tok=null;this.exp=0;try{sessionStorage.removeItem('pc-tok')}catch(e){}if(!keep){this.email='';LS.del('pc-email')}this.state='off';this.ui()},
  async api(url,opt={}){if(!this.tok||Date.now()>this.exp){this.tok=null;throw{code:401}}const r=await fetch(url,{...opt,headers:{...(opt.headers||{}),Authorization:'Bearer '+this.tok}});
-  if(r.status===401){this.tok=null;throw{code:401}}if(!r.ok)throw{code:r.status};return r},
+  if(r.status===401){this.tok=null;throw{code:401}}if(r.status===403){let t='';try{t=await r.text()}catch(e){}if(/storageQuotaExceeded|quotaExceeded/i.test(t))throw{code:'full'}}if(!r.ok)throw{code:r.status};return r},
  async folder(){if(this.meta.folder){try{const f=await(await this.api(`https://www.googleapis.com/drive/v3/files/${this.meta.folder}?fields=id,trashed`)).json();if(!f.trashed)return f.id}catch(e){if(e.code===401)throw e}}
   const q=encodeURIComponent("mimeType='application/vnd.google-apps.folder' and name='Planner do Professor' and trashed=false");
   const l=await(await this.api(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id)&spaces=drive`)).json();
@@ -103,12 +103,12 @@ const DRV={tok:null,exp:0,tc:null,state:'off',busy:false,again:false,timer:null,
    if(changed){await STORE.saveAll();softRender()}
    while(this.meta.dirty.length){const n=this.meta.dirty[0];const r=await this.upload(n,this.build(n));this.meta.known[n]={id:r.id,mt:r.modifiedTime};this.meta.dirty.shift();this.saveMeta()}
    this.saveMeta();this.state='ok';this.last=Date.now()}
-  catch(e){console.warn('drive',e);this.state=e.code===401?'expired':'err'}
+  catch(e){console.warn('drive',e);this.state=e.code===401?'expired':e.code==='full'?'full':'err';if(e.code==='full')toast('Seu Google Drive está cheio: libere espaço para o planner salvar lá. Enquanto isso, tudo continua salvo neste aparelho.')}
   finally{this.busy=false;this.ui();if(this.again){this.again=false;setTimeout(()=>this.sync(),800)}}},
- ui(){const pend=this.meta.dirty.length;const m={nocfg:['warn','Salvo só neste aparelho'],preview:['warn','Prévia — salva só neste navegador'],off:['warn','Conectar ao Google Drive'],expired:['warn','Reconectar o Google Drive'],sync:['','Sincronizando com o Drive…'],ok:['ok','Salvo no seu Google Drive'],err:['warn','Sem conexão — tentando de novo']};
+ ui(){const pend=this.meta.dirty.length;const m={nocfg:['warn','Salvo só neste aparelho'],preview:['warn','Prévia — salva só neste navegador'],off:['warn','Conectar ao Google Drive'],expired:['warn','Reconectar o Google Drive'],sync:['','Sincronizando com o Drive…'],ok:['ok','Salvo no seu Google Drive'],err:['warn','Sem conexão — tentando de novo'],full:['warn','Google Drive cheio — libere espaço']};
   let[c,t]=m[this.state]||m.off;if(DEMO){c='warn';t='Turma modelo — nada é salvo'}else if(this.state==='ok'&&pend){c='';t='Enviando ao Drive…'}
   const el=$('#sync');if(el){el.className='sync '+c;$('#syncTxt').textContent=t}
-  const b=$('#driveBtn');if(b){const need=!DEMO&&['off','expired','err'].includes(this.state)&&this.tc;b.hidden=!need;b.lastChild.textContent=this.state==='expired'?' Reconectar Drive':this.state==='err'?' Tentar sincronizar':' Conectar Drive'}}};
+  const b=$('#driveBtn');if(b){const need=!DEMO&&['off','expired','err','full'].includes(this.state)&&this.tc;b.hidden=!need;b.lastChild.textContent=this.state==='expired'?' Reconectar Drive':this.state==='err'?' Tentar sincronizar':' Conectar Drive'}}};
 function setSync(){DRV.ui()}
 function banner(msg,kind,btn){$('#banner').innerHTML=msg?`<div class="alert ${kind||''}">${ic('alert')}<span class="sp">${esc(msg)}</span>${btn||''}</div>`:''}
 function topBanner(){const volta=arquivado()?`<button class="btn sm" data-act="voltaAno">Voltar para ${anoAtivo()}</button>`:'';
