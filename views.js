@@ -42,7 +42,7 @@ V.inicio=()=>{const p=prefs(),hj=today(),h=new Date().getHours(),sau=h<12?'Bom d
  const att=[];all('alunos').filter(a=>!a.inativo).forEach(a=>{const r=regsAluno(a.id).slice(-10);const f=r.filter(x=>x.s==='F').length;const lastH=r.filter(x=>x.h).slice(-3);
   if(f>=3)att.push([a,f+' faltas nos últimos '+r.length+' registros','red']);if(lastH.length>=2&&lastH.filter(x=>x.h<=2).length>=2)att.push([a,'Dias difíceis recentes (humor)','amb'])});
  html+=`<div class="grid2"><div style="display:flex;flex-direction:column;gap:16px">
-  ${modOn('grade')||modOn('planos')?`<div class="card"><h3>${ic('book')}Aulas de hoje</h3>${aulasH}</div>`:''}
+  ${novidadesCard()}  ${modOn('grade')||modOn('planos')?`<div class="card"><h3>${ic('book')}Aulas de hoje</h3>${aulasH}</div>`:''}
   <div class="card"><h3>${ic('cal')}Próximos 15 dias</h3>${prox.length?`<div class="list">${prox.slice(0,10).map(it=>`<div class="li click" data-act="openIt" data-k="${it.k}" data-id="${it.id}"><span class="b small" style="width:58px">${esc(fd(it.d).slice(0,5))}</span><span class="ev" style="background:${it.c};width:8px;height:28px;padding:0"></span><span class="sp">${esc(it.t)}<br><span class="small mut">${esc(it.tipo||'')}${it.h?' · '+esc(it.h):''}</span></span></div>`).join('')}</div>`:'<p class="mut">Nada marcado. <a href="#agenda">Abrir agenda</a></p>'}</div>
  </div><div style="display:flex;flex-direction:column;gap:16px">
   ${modOn('chamada')?`<div class="card"><h3>${ic('check')}Chamada de hoje</h3><div class="list">${chamH}</div></div>`:''}
@@ -275,3 +275,8 @@ ACT.notaCsv=()=>{const tid=$('#nT').value,t=get('turmas',tid),per=REGIMES[t.regi
  compsDe(t).forEach(c=>{const d=get('notas',tid+'_'+slug(c));alunosDe(tid).forEach(a=>{const v=d?.v?.[a.id]||{};rows.push([a.nome,c,...per.map((_,i)=>v[i]?.n||''),v.rec?.n||'',[...per.map((l,i)=>v[i]?.o?l+': '+v[i].o:''),v.rec?.o?'Rec.: '+v.rec.o:''].filter(Boolean).join(' | ')])})});
  saveFile(safeName('Notas '+t.nome)+'.csv',csv(rows))};
 ACT.edTurma=b=>editTurma(b.dataset.id);
+
+function novidadesCard(){const visto=LS.get('pc-visto','');if(DEMO||visto===APP_VERSION)return'';if(!visto){LS.set('pc-visto',APP_VERSION);return''}
+ const novas=NOVIDADES.filter(n=>n[0].localeCompare(visto,undefined,{numeric:true})>0);if(!novas.length){LS.set('pc-visto',APP_VERSION);return''}
+ return`<div class="card" style="border-color:var(--pri)"><h3>${ic('spark')}O planner foi atualizado<span class="sp"></span><button class="btn sm" data-act="visto">Entendi</button></h3><ul style="margin:0;padding-left:20px">${novas.map(n=>`<li><b>${esc(n[0])}</b> — ${esc(n[1])}</li>`).join('')}</ul><p class="small mut" style="margin-bottom:0">Seus dados continuam intactos: cada atualização guarda antes uma cópia de segurança no seu Drive.</p></div>`}
+ACT.visto=()=>{LS.set('pc-visto',APP_VERSION);render()};

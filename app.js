@@ -22,7 +22,11 @@ const avColor=s=>AVC[[...String(s)].reduce((a,c)=>a+c.charCodeAt(0),0)%AVC.lengt
 function avatar(a,cls=''){return a?.foto?`<img class="av ${cls}" src="${esc(a.foto)}" alt="">`:`<span class="av ${cls}" style="background:${avColor(a?.nome||'')}">${esc(ini(a?.nome))}</span>`}
 const EMO=[null,{e:'😢',t:'Muito difícil'},{e:'😟',t:'Difícil'},{e:'😐',t:'Regular'},{e:'🙂',t:'Bom'},{e:'😄',t:'Ótimo'}];
 const STATUS={P:'Presente',F:'Falta',FJ:'Falta justificada',A:'Atraso'};
-const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
+const APP_VERSION='1.4.0',DATA_VERSION=1;
+const BETA=/\/beta\//.test(location.pathname);
+const NOVIDADES=[['1.4.0','Proteção dos seus dados: cópias de segurança automáticas no seu Drive (Configurações › Cópias de segurança) e aviso de novidades.'],['1.3.0','Modo especialista: cor por turma, criar várias turmas de uma vez e duplicar o plano para outras turmas.'],['1.2.0','Cadastro de matérias com cores, vagas de especialista e matérias por escola.']];
+const LSP=k=>(BETA?'beta:':'')+k;
+const LS={get(k,d){k=LSP(k);try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){k=LSP(k);try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},del(k){k=LSP(k);try{localStorage.removeItem(k)}catch(e){}}};
 
 /* ---------- dados (ficam no aparelho e, se conectado, no Google Drive do próprio professor) ---------- */
 const TYPES=['cfg','escolas','turmas','alunos','planos','chamadas','notas','relatorios','reunioes','eventos','tarefas','anot'];
@@ -48,7 +52,7 @@ function fileOf(t,o){if(YEAR_T.has(t))return'planner-'+(o.ano||anoAtivo())+'.jso
 
 /* armazenamento no aparelho: IndexedDB (com reserva em localStorage) */
 const STORE={db:null,mem:false,
- async open(){try{this.db=await new Promise((ok,no)=>{const r=indexedDB.open('planner-professor',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}catch(e){this.db=null}},
+ async open(){try{this.db=await new Promise((ok,no)=>{const r=indexedDB.open(BETA?'planner-professor-beta':'planner-professor',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}catch(e){this.db=null}},
  _get(k){if(!this.db)return Promise.resolve(LS.get('pp:'+k,null));return new Promise(ok=>{try{const q=this.db.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>ok(q.result??null);q.onerror=()=>ok(null)}catch(e){ok(null)}})},
  _set(k,v){if(!this.db){LS.set('pp:'+k,v);return Promise.resolve()}return new Promise(ok=>{try{const tx=this.db.transaction('kv','readwrite');tx.objectStore('kv').put(v,k);tx.oncomplete=()=>ok();tx.onerror=()=>{ok();toast('Não consegui salvar no aparelho (espaço cheio?)')}}catch(e){ok()}})},
  async load(){for(const t of TYPES){const a=await this._get('t:'+t);if(Array.isArray(a))a.forEach(o=>o&&o.id&&S[t].set(o.id,o))}},
@@ -62,7 +66,7 @@ const DRV={tok:null,exp:0,tc:null,state:'off',busy:false,again:false,timer:null,
  meta:LS.get('pc-drive',{folder:null,known:{},dirty:[]}),email:LS.get('pc-email',''),
  mark(name){if(DEMO)return;if(!this.meta.dirty.includes(name)){this.meta.dirty.push(name);this.saveMeta()}if(this.tok){clearTimeout(this.timer);this.timer=setTimeout(()=>this.sync(),2500)}this.ui()},
  saveMeta(){LS.set('pc-drive',this.meta)},
- init(){if(!CONF.googleClientId){this.state=window.claude?'preview':'nocfg';this.ui();return}
+ init(){if(BETA){this.state='beta';this.ui();return}if(!CONF.googleClientId){this.state=window.claude?'preview':'nocfg';this.ui();return}
   const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.async=true;
   s.onload=()=>{try{this.tc=google.accounts.oauth2.initTokenClient({client_id:CONF.googleClientId,scope:'https://www.googleapis.com/auth/drive.file',callback:r=>this.onToken(r),error_callback:()=>{this.state='off';this.ui()}})}catch(e){this.state='err'}
    const t=(()=>{try{return JSON.parse(sessionStorage.getItem('pc-tok')||'null')}catch(e){return null}})();if(t&&t.exp>Date.now()){this.tok=t.tok;this.exp=t.exp;this.sync()}else{this.state=this.email?'expired':'off'}this.ui()};
@@ -102,23 +106,44 @@ const DRV={tok:null,exp:0,tc:null,state:'off',busy:false,again:false,timer:null,
    this.localNames().forEach(n=>{if(!files.some(f=>f.name===n)){delete this.meta.known[n];if(!this.meta.dirty.includes(n))this.meta.dirty.push(n)}});
    if(changed){await STORE.saveAll();softRender()}
    while(this.meta.dirty.length){const n=this.meta.dirty[0];const r=await this.upload(n,this.build(n));this.meta.known[n]={id:r.id,mt:r.modifiedTime};this.meta.dirty.shift();this.saveMeta()}
-   this.saveMeta();this.state='ok';this.last=Date.now()}
+   this.saveMeta();this.state='ok';this.last=Date.now();this.backup().catch(e=>console.warn('backup',e))}
   catch(e){console.warn('drive',e);this.state=e.code===401?'expired':e.code==='full'?'full':'err';if(e.code==='full')toast('Seu Google Drive está cheio: libere espaço para o planner salvar lá. Enquanto isso, tudo continua salvo neste aparelho.')}
   finally{this.busy=false;this.ui();if(this.again){this.again=false;setTimeout(()=>this.sync(),800)}}},
- ui(){const pend=this.meta.dirty.length;const m={nocfg:['warn','Salvo só neste aparelho'],preview:['warn','Prévia — salva só neste navegador'],off:['warn','Conectar ao Google Drive'],expired:['warn','Reconectar o Google Drive'],sync:['','Sincronizando com o Drive…'],ok:['ok','Salvo no seu Google Drive'],err:['warn','Sem conexão — tentando de novo'],full:['warn','Google Drive cheio — libere espaço']};
+ async bkFolder(){const fo=await this.folder();const q=encodeURIComponent(`'${fo}' in parents and name='Cópias de segurança' and mimeType='application/vnd.google-apps.folder' and trashed=false`);
+  const l=await(await this.api(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id)`)).json();if(l.files?.[0])return l.files[0].id;
+  return(await(await this.api('https://www.googleapis.com/drive/v3/files?fields=id',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'Cópias de segurança',mimeType:'application/vnd.google-apps.folder',parents:[fo]})})).json()).id},
+ async listBackups(){const bf=await this.bkFolder();const q=encodeURIComponent(`'${bf}' in parents and trashed=false`);return((await(await this.api(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,createdTime,size)&orderBy=createdTime desc&pageSize=100`)).json()).files||[])},
+ async backup(force){if(DEMO||!this.tok)return;const last=LS.get('pc-lastbk',{});const novaVer=last.v!==APP_VERSION;if(!force&&!novaVer&&Date.now()-(last.t||0)<7*864e5)return;
+  if(!TYPES.some(t=>t!=='cfg'&&[...S[t].values()].some(live)))return;const name=`backup-${today()}-v${APP_VERSION}.json`;const ls=await this.listBackups();
+  if(!force&&ls.some(f=>f.name===name)){LS.set('pc-lastbk',{t:Date.now(),v:APP_VERSION});return}
+  const body={app:'planner-do-professor',tipo:'copia-de-seguranca',versao:APP_VERSION,dataVersion:DATA_VERSION,data:new Date().toISOString(),dados:{}};TYPES.forEach(t=>body.dados[t]=[...S[t].values()]);
+  const bf=await this.bkFolder();const b='plannerbk'+Math.random().toString(36).slice(2);const mp=`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({name,parents:[bf],mimeType:'application/json'})}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify(body)}\r\n--${b}--`;
+  await this.api('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id',{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+b},body:mp});LS.set('pc-lastbk',{t:Date.now(),v:APP_VERSION});
+  const todas=await this.listBackups();for(const f of todas.slice(20)){try{await this.api(`https://www.googleapis.com/drive/v3/files/${f.id}`,{method:'DELETE'})}catch(e){}}return true},
+ async restore(id){const j=await(await this.api(`https://www.googleapis.com/drive/v3/files/${id}?alt=media`)).json();if(!j?.dados)throw{msg:'Arquivo inválido'};await this.backup(true);
+  const now=Date.now();TYPES.forEach(t=>{const keep=new Set();(j.dados[t]||[]).forEach(o=>{if(o&&o.id){keep.add(o.id);S[t].set(o.id,Object.assign(clone(o),{upd:now}))}});
+   S[t].forEach((o,id)=>{if(!keep.has(id)&&live(o)){const tb={id,_del:true,upd:now};if(o.ano)tb.ano=o.ano;S[t].set(id,tb)}});S[t].forEach(o=>{const n=fileOf(t,o);if(!this.meta.dirty.includes(n))this.meta.dirty.push(n)})});
+  this.saveMeta();await STORE.saveAll();await this.sync()},
+ ui(){const pend=this.meta.dirty.length;const m={nocfg:['warn','Salvo só neste aparelho'],preview:['warn','Prévia — salva só neste navegador'],beta:['warn','Versão de teste — dados separados'],off:['warn','Conectar ao Google Drive'],expired:['warn','Reconectar o Google Drive'],sync:['','Sincronizando com o Drive…'],ok:['ok','Salvo no seu Google Drive'],err:['warn','Sem conexão — tentando de novo'],full:['warn','Google Drive cheio — libere espaço']};
   let[c,t]=m[this.state]||m.off;if(DEMO){c='warn';t='Turma modelo — nada é salvo'}else if(this.state==='ok'&&pend){c='';t='Enviando ao Drive…'}
   const el=$('#sync');if(el){el.className='sync '+c;$('#syncTxt').textContent=t}
   const b=$('#driveBtn');if(b){const need=!DEMO&&['off','expired','err','full'].includes(this.state)&&this.tc;b.hidden=!need;b.lastChild.textContent=this.state==='expired'?' Reconectar Drive':this.state==='err'?' Tentar sincronizar':' Conectar Drive'}}};
 function setSync(){DRV.ui()}
 function banner(msg,kind,btn){$('#banner').innerHTML=msg?`<div class="alert ${kind||''}">${ic('alert')}<span class="sp">${esc(msg)}</span>${btn||''}</div>`:''}
-function topBanner(){const volta=arquivado()?`<button class="btn sm" data-act="voltaAno">Voltar para ${anoAtivo()}</button>`:'';
+function topBanner(){if(BETA&&!DEMO){banner('VERSÃO DE TESTE: aqui conferimos as melhorias antes de liberar para todos. Os dados daqui são separados e não vão para o Drive — use a turma modelo.','amb','<a class="btn sm" href="../">Ir para a versão oficial</a>');return}const volta=arquivado()?`<button class="btn sm" data-act="voltaAno">Voltar para ${anoAtivo()}</button>`:'';
  if(DEMO)banner('Você está na TURMA MODELO: dados fictícios para conhecer cada recurso. Explore à vontade — nada aqui é salvo.'+(arquivado()?' Consultando '+viewAno()+' (arquivado).':''),'amb',volta+'<button class="btn sm" data-act="sairDemo">Sair da turma modelo</button>');
  else if(arquivado())banner('Consultando o ano letivo de '+viewAno()+' (arquivado, somente consulta).','info',`<button class="btn sm" data-act="voltaAno">Voltar para ${anoAtivo()}</button>`);
  else if(DRV.state==='preview')banner('Prévia dentro do Claude: aqui os dados ficam só neste navegador. No endereço oficial do app, cada professor entra com o próprio Google e salva no próprio Drive.','info');
  else banner('')}
 
-async function boot(){render();await STORE.open();await STORE.load();READY=true;render();DRV.init();setTimeout(()=>BN.load().catch(()=>{}),1500);
- if('serviceWorker'in navigator&&location.protocol==='https:'&&!window.claude)navigator.serviceWorker.register('sw.js').catch(()=>{})}
+/* atualizações do formato dos dados: só acrescentam, nunca apagam; antes de qualquer mudança guarda uma cópia no aparelho */
+const MIGRACOES=[/* {v:2,nome:'exemplo',run(){...}} */];
+async function migrar(){const meta=cfg('meta'),atual=+meta.dataVersion||1;const pend=MIGRACOES.filter(m=>m.v>atual).sort((x,y)=>x.v-y.v);
+ if(pend.length&&!DEMO){const snap={};TYPES.forEach(t=>snap[t]=[...S[t].values()]);await STORE._set('snap:v'+atual+':'+Date.now(),snap);
+  for(const m of pend){try{m.run()}catch(e){console.error('migração',m.v,e);toast('Uma atualização dos dados falhou; seus dados antigos foram preservados.');return}}}
+ if(atual<DATA_VERSION||!meta.dataVersion){const o=Object.assign({},clone(meta),{id:'meta',dataVersion:Math.max(atual,DATA_VERSION),appVersion:APP_VERSION});o._ok=true;put('cfg',o)}}
+async function boot(){render();await STORE.open();await STORE.load();await migrar();READY=true;render();DRV.init();setTimeout(()=>BN.load().catch(()=>{}),1500);
+ if('serviceWorker'in navigator&&location.protocol==='https:'&&!window.claude&&!BETA)navigator.serviceWorker.register('sw.js').catch(()=>{})}
 let pendR=false;
 function typing(){const a=document.activeElement;return a&&$('#main').contains(a)&&(a.matches('input,textarea,select,[contenteditable]'))}
 function softRender(){if(typing()||$('#layer').children.length){pendR=true;return}render()}
@@ -193,7 +218,7 @@ function render(){applyTheme();VIEW=(location.hash.slice(1)||'inicio');if(!V[VIE
   const item=NAV.find(n=>n[0]===VIEW);$('#ttl').textContent=item?item[1]:'';topBanner();DRV.ui();
   const mn=$('#main');mn.onclick=mn.oninput=mn.onchange=null;
   if(!READY){mn.innerHTML='<div class="loading"><svg class="owl big bob"><use href="#owl"/></svg><p>Abrindo seu planner…</p></div>';return}
-  if(!DEMO&&CONF.googleClientId&&!DRV.tok&&!LS.get('pc-welcome',false)&&!TYPES.some(t=>[...S[t].values()].some(live))){mn.innerHTML=welcomeHtml();return}
+  if(!DEMO&&CONF.googleClientId&&!DRV.tok&&!LS.get('pc-welcome',false)&&!TYPES.some(t=>[...S[t].values()].some(o=>live(o)&&o.id!=='meta'))){mn.innerHTML=welcomeHtml();return}
   try{mn.innerHTML=V[VIEW]();(A[VIEW]||(()=>{}))()}catch(e){console.error(e);mn.innerHTML=`<div class="alert">Algo deu errado nesta tela: ${esc(e.message)}</div>`}
   $('#side').classList.remove('open')}
 

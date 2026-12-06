@@ -74,12 +74,17 @@ V.config=()=>{const p=prefs();const es=escolas();const cor=(p.cor||TEMA_LEG[p.te
   <p class="small mut"><b>Opcional — IA (Gemini):</b> se quiser, cole aqui a sua chave gratuita do Google AI Studio. Ela fica guardada só neste aparelho e o uso é da sua conta Google.</p>
   <div class="row" style="flex-wrap:nowrap">${`<input id="gemK" type="password" placeholder="Chave do Gemini (opcional)" value="${esc(GEM.key())}" autocomplete="off">`}<button class="btn" data-act="gemSave">Salvar</button></div>
   <p class="small" style="margin-bottom:0"><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Como conseguir uma chave grátis</a>${GEM.on()?' · <a href="#" data-act="gemDel">remover chave</a>':''}</p></div>
+ <div class="card"><h3>${ic('check')}Cópias de segurança</h3>${DRV.tok?`<p style="margin-top:0">O planner guarda sozinho uma cópia completa na pasta <b>Planner do Professor › Cópias de segurança</b> do seu Drive: uma por semana e sempre que o app é atualizado. Ficam as 20 mais recentes.</p>
+  <div class="row"><button class="btn soft" data-act="bkAgora">Fazer uma cópia agora</button></div><div id="bkList" class="list small" style="margin-top:10px"><p class="mut">Carregando cópias…</p></div>`
+  :`<p class="mut" style="margin-top:0">Com o Google Drive conectado, o planner faz cópias de segurança automáticas no seu Drive. Sem conexão, baixe um backup de vez em quando (abaixo).</p>`}
+  <p class="small mut" style="margin-bottom:0">Versão do app ${APP_VERSION}${BETA?' (teste)':''}</p></div>
  <div class="card"><h3>${ic('down')}Dados e turma modelo</h3>
   <div class="row"><button class="btn soft" data-act="demo">${ic('spark')}Ver turma modelo</button></div>
   <div class="row" style="margin-top:10px"><button class="btn" data-act="backup">${ic('down')}Baixar backup (.json)</button><label class="btn">Restaurar backup<input type="file" accept=".json,application/json" id="impF" hidden></label><button class="btn" data-act="freqCsv">${ic('down')}Frequência (CSV)</button></div>
   <div class="row" style="margin-top:10px"><button class="btn dan" data-act="limparAparelho">Apagar dados deste aparelho</button></div>
   <p class="small mut" style="margin-bottom:0">${DRV.tok?'Apagar deste aparelho não apaga o seu Drive: ao reconectar, tudo volta.':'Sem o Drive conectado, faça backup de vez em quando.'}</p></div></div>`};
-A.config=()=>{const liveC=(id,k)=>{const el=$(id);if(!el)return;el.oninput=()=>document.documentElement.style.setProperty(k==='cor'?'--pb':'--acc',el.value);el.onchange=()=>{savePrefs({[k]:el.value});render()}};liveC('#corLivre','cor');liveC('#accLivre','acc');
+A.config=()=>{const bl=$('#bkList');if(bl&&DRV.tok)DRV.listBackups().then(fs=>{bl.innerHTML=fs.length?fs.map(f=>{const d=new Date(f.createdTime);return`<div class="li"><span class="sp">${d.toLocaleDateString('pt-BR')} ${d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})} <span class="mut">${esc((f.name.match(/v[\d.]+/)||[''])[0])} · ${Math.round((+f.size||0)/1024)} KB</span></span><button class="btn sm" data-act="bkRest" data-id="${esc(f.id)}" data-d="${esc(d.toLocaleDateString('pt-BR'))}">Restaurar</button></div>`}).join(''):'<p class="mut">Nenhuma cópia ainda — a primeira é feita na próxima sincronização.</p>'}).catch(()=>{bl.innerHTML='<p class="mut">Não consegui listar agora.</p>'});
+ const liveC=(id,k)=>{const el=$(id);if(!el)return;el.oninput=()=>document.documentElement.style.setProperty(k==='cor'?'--pb':'--acc',el.value);el.onchange=()=>{savePrefs({[k]:el.value});render()}};liveC('#corLivre','cor');liveC('#accLivre','acc');
  $('#mascote').onchange=e=>{savePrefs({mascote:e.target.checked})};
  $('#fotoP').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{savePrefs({foto:await readImg(f,240,240,.82)});render()}catch(x){toast('Não consegui ler essa imagem')}};
  $('#capaP').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{savePrefs({capa:await readImg(f,1400,480,.72)});render()}catch(x){toast('Não consegui ler essa imagem')}};
@@ -178,3 +183,6 @@ function buildDemo(){const hj=today(),Y=hj.slice(0,4),P=String(+Y-1);const rnd=(
  TURMA=T1.id}
 
 boot();
+
+ACT.bkAgora=async()=>{toast('Fazendo a cópia…');try{await DRV.backup(true);toast('Cópia de segurança salva no seu Drive');render()}catch(e){toast('Não consegui fazer a cópia agora')}};
+ACT.bkRest=b=>confirmBox(`Voltar todo o planner para como estava em ${b.dataset.d}? Antes disso eu guardo uma cópia de como está agora, para você poder desfazer.`,async()=>{toast('Restaurando…');try{await DRV.restore(b.dataset.id);toast('Planner restaurado');render()}catch(e){toast('Não consegui restaurar agora')}},'Restaurar');
