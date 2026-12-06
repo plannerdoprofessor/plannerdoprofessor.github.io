@@ -240,3 +240,4 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .matcard{display:flex;gap:12px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--card);cursor:pointer}
 .matcard .big{width:54px;height:54px;border-radius:14px;display:grid;place-items:center;font:600 15px var(--fontT),Fredoka;flex:none}
 .mchk{display:inline-flex;align-items:center;gap:6px;cursor:pointer}.mchk input{width:18px;height:18px}
+.nowrap{white-space:nowrap}

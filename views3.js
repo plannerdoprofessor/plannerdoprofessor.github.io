@@ -37,6 +37,7 @@ ACT.novoAno=()=>{const old=anoAtivo(),ny=String(+old+1);const nt=rawAno('turmas'
   toast(`Bem-vindo(a) a ${y}! O ano de ${old} está guardado.`);go('inicio')}})};
 
 /* ---------------- CONFIGURAÇÕES ---------------- */
+const PERFIS=[['polivalente','Polivalente','Uma turma (ou poucas), várias matérias — comum na Educação Infantil e anos iniciais'],['especialista','Especialista','Uma ou mais matérias em várias turmas — Arte, Ed. Física, Inglês, anos finais, Ensino Médio'],['misto','Os dois','Tenho turma própria e também dou aula de especialista']];
 const PALETA=['#1f6f6b','#2d5c4c','#15803d','#4d7c0f','#0f766e','#0369a1','#1b6aa0','#1e3a8a','#6a4fb8','#7c3aed','#86198f','#bb3f74','#e11d48','#be123c','#c2410c','#a8670a','#9b4a2c','#334155'];
 const DESTAQ=['#f4b33e','#ffd166','#ff8a5b','#fb7185','#f472b6','#60a5fa','#2fa294','#a3e635','#c084fc','#94a3b8'];
 V.config=()=>{const p=prefs();const es=escolas();const cor=(p.cor||TEMA_LEG[p.tema]||'#1f6f6b').toLowerCase(),acc=(p.acc||'#f4b33e').toLowerCase();
@@ -46,7 +47,10 @@ V.config=()=>{const p=prefs();const es=escolas();const cor=(p.cor||TEMA_LEG[p.te
   :`<p style="margin-top:0">Entre com a <b>sua</b> conta Google para guardar tudo no <b>seu</b> Drive e usar o planner no PC e no celular. Sem conectar, os dados ficam só neste aparelho.</p><button class="btn pri" data-act="drive">${ic('down')} ${DRV.email?'Reconectar '+esc(DRV.email):'Conectar meu Google Drive'}</button>`;
  return`<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))">
  <div class="card"><h3>${ic('down')}Google Drive</h3>${drive}</div>
- <div class="card"><h3>${ic('users')}Seu perfil</h3><div class="fg">${F('Seu nome',inp('nome',p.nome,'text','data-pf'))}${F('Média mínima padrão',inp('media',p.media,'number','data-pf step="0.5"'))}</div><p class="small mut">Seu nome e a escola da turma aparecem no topo dos relatórios e atas exportados.</p></div>
+ <div class="card"><h3>${ic('users')}Seu perfil</h3><div class="fg">${F('Seu nome',inp('nome',p.nome,'text','data-pf'))}${F('Média mínima padrão',inp('media',p.media,'number','data-pf step="0.5"'))}</div>
+  <p class="b small mut" style="margin:12px 0 6px">Como eu trabalho</p><div class="chips">${PERFIS.map(([k,l,d])=>`<button data-act="perfil" data-v="${k}" class="${(p.perfil||'polivalente')===k?'on':''}" title="${esc(d)}">${l}</button>`).join('')}</div>
+  <p class="small mut" style="margin:6px 0 0">${esc((PERFIS.find(x=>x[0]===(p.perfil||'polivalente'))||PERFIS[0])[2])}</p>
+  <p class="b small mut" style="margin:12px 0 6px">Colorir a grade por</p><div class="chips"><button data-act="corGrade" data-v="materia" class="${corGrade()==='materia'?'on':''}">Matéria</button><button data-act="corGrade" data-v="turma" class="${corGrade()==='turma'?'on':''}">Turma</button></div><p class="small mut">Seu nome e a escola da turma aparecem no topo dos relatórios e atas exportados.</p></div>
  <div class="card"><h3>${ic('home')}Minhas escolas<span class="sp"></span><button class="btn sm pri" data-act="novaEscola">${ic('plus')}Escola</button></h3>${es.length?`<div class="list">${es.map(e=>`<div class="li click" data-act="edEscola" data-id="${e.id}"><span class="sp"><b>${esc(e.nome)}</b><br><span class="small mut">${all('turmas').filter(t=>t.escola===e.id).length} turma(s) em ${viewAno()}${e.rede?' · '+esc(e.rede):''}</span></span></div>`).join('')}</div>`:'<p class="mut">Cadastre as escolas onde você trabalha — pode ser mais de uma.</p>'}</div>
  <div class="card"><h3>${ic('check')}Recursos que eu uso</h3><p class="small mut" style="margin-top:0">Nada é obrigatório. Desligue o que você não usa e ele some do menu (os dados não são apagados).</p>
   <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px">${Object.entries(MODS).map(([k,l])=>`<label class="chk"><input type="checkbox" data-mod="${k}" ${modOn(k)?'checked':''}>${l}</label>`).join('')}</div></div>
@@ -85,6 +89,7 @@ A.config=()=>{const liveC=(id,k)=>{const el=$(id);if(!el)return;el.oninput=()=>d
  $('#pers')?.addEventListener('change',e=>{const r=e.target.closest('[data-i]');if(!r)return;const ps=clone(prefs().periodos||[]);ps[+r.dataset.i][e.target.dataset.pp]=e.target.value;saveAnoCfg({periodos:ps})});
  $('#impF').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const o=JSON.parse(await f.text());if(!o||!o.dados)throw 0;
   confirmBox('Restaurar este backup? Registros iguais ficam com a versão mais recente; os demais são mantidos.',()=>{let n=0;TYPES.forEach(t=>(o.dados[t]||[]).forEach(x=>{if(x&&x.id){const c=S[t].get(x.id);if(!c||(x.upd||0)>=(c.upd||0)){S[t].set(x.id,x);DRV.mark(fileOf(t,x));n++}}}));STORE.saveAll();toast(n+' registros restaurados');render()},'Restaurar')}catch(x){toast('Arquivo de backup inválido')}}};
+ACT.perfil=b=>{savePrefs({perfil:b.dataset.v});render()};
 ACT.modo=b=>{savePrefs({modo:b.dataset.v});render()};ACT.cor=b=>{savePrefs({cor:b.dataset.v});render()};ACT.acc=b=>{savePrefs({acc:b.dataset.v});render()};
 ACT.fundo=b=>{savePrefs({fundo:b.dataset.v});render()};ACT.fonte=b=>{savePrefs({fonte:b.dataset.v});render()};ACT.fotoDel=()=>{savePrefs({foto:''});render()};ACT.capaDel=()=>{savePrefs({capa:''});render()};
 ACT.temaReset=()=>{savePrefs({cor:'',acc:'',fundo:'',fonte:'',modo:'auto',tema:'',mascote:true});render()};
@@ -104,7 +109,7 @@ ACT.demo=async()=>{if(DEMO)return;toast('Abrindo a turma modelo…');try{await B
 ACT.sairDemo=()=>{if(!DEMO)return;TYPES.forEach(t=>S[t]=REAL.maps[t]);VIEWANO=REAL.VIEWANO;TURMA=REAL.TURMA;DEMO=false;REAL=null;SUB={};toast('Você saiu da turma modelo');go('inicio')};
 function buildDemo(){const hj=today(),Y=hj.slice(0,4),P=String(+Y-1);const rnd=(()=>{let s=7;return()=>(s=(s*9301+49297)%233280)/233280})();
  const mk=(t,o)=>{o.id=o.id||uid();o.upd=Date.now();S[t].set(o.id,o);return o};
- mk('cfg',{id:'prefs',nome:'Professora Modelo',tema:'coruja',modo:'auto',media:6,anoAtual:Y,mods:{}});
+ mk('cfg',{id:'prefs',nome:'Professora Modelo',tema:'coruja',modo:'auto',media:6,anoAtual:Y,mods:{},perfil:'misto'});
  mk('cfg',{id:'ano-'+Y,ini:Y+'-02-03',fim:Y+'-12-12',periodos:[{nome:'1º bimestre',ini:Y+'-02-03',fim:Y+'-04-17'},{nome:'2º bimestre',ini:Y+'-04-22',fim:Y+'-07-03'},{nome:'3º bimestre',ini:Y+'-07-21',fim:Y+'-09-30'},{nome:'4º bimestre',ini:Y+'-10-01',fim:Y+'-12-12'}]});
  const E1=mk('escolas',{nome:'EMEF Monteiro Lobato (modelo)',sigla:'Monteiro Lobato',rede:'Municipal',contato:'Coord. Márcia',horario:[{nome:'Entrada / acolhida',ini:'07:00',fim:'07:15'},{nome:'Lanche',ini:'09:30',fim:'09:50'},{nome:'Recreio',ini:'09:50',fim:'10:10'},{nome:'Saída manhã',ini:'11:30',fim:'11:45',obs:'Conferir quem busca'},{nome:'Entrada tarde',ini:'13:00',fim:'13:10'},{nome:'Saída tarde',ini:'17:00',fim:'17:15'}]});
  const E2=mk('escolas',{nome:'Colégio Primavera (modelo)',sigla:'Primavera',rede:'Particular',horario:[{nome:'Entrada',ini:'13:00',fim:'13:10'},{nome:'Intervalo',ini:'15:00',fim:'15:20'},{nome:'Saída',ini:'17:00',fim:'17:10'}]});

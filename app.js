@@ -167,6 +167,10 @@ const nk=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowe
 function materias(){const c=get('cfg','materias');return c?.lista||MAT_PAD.map(([nome,sigla,bg,tipo,fg])=>({id:nk(nome).replace(/[^a-z0-9]+/g,'-'),nome,sigla,bg,fg:fg||'',tipo:tipo||'aula',escola:''}))}
 const mat=nome=>{const k=nk(nome);return k?materias().find(m=>nk(m.nome)===k):null};
 function matCor(nome,leg){const m=mat(nome);const bg=m?.bg||leg||avColor(nome||'?');const fg=m?.fg||(lum(bg)>.45?'#1d2327':'#ffffff');return{bg,fg,m,vaga:m?.tipo==='vaga'}}
+const TCORES=['#0ea5e9','#f97316','#8b5cf6','#10b981','#ef4444','#eab308','#ec4899','#14b8a6','#6366f1','#84cc16','#f43f5e','#06b6d4','#a855f7','#22c55e','#d97706','#3b82f6'];
+const turmaCor=t=>t?.cor||TCORES[[...String(t?.nome||'')].reduce((s,c)=>s+c.charCodeAt(0),0)%TCORES.length];
+const corGrade=()=>prefs().corGrade||(prefs().perfil==='especialista'?'turma':'materia');
+function slotCor(c){const mc=matCor(c.comp,c.cor);if(corGrade()==='turma'&&c.turma&&!mc.vaga){const bg=turmaCor(get('turmas',c.turma));return{...mc,bg,fg:lum(bg)>.45?'#1d2327':'#ffffff',porTurma:true}}return mc}
 const matChip=(nome,cls='')=>{if(!nome)return'';const{bg,fg,vaga}=matCor(nome);return`<span class="mchip ${vaga?'vaga':''} ${cls}" style="background:${bg};color:${fg}">${esc(nome)}</span>`};
 function saveMaterias(lista){put('cfg',{id:'materias',lista},{now:1})}
 const AUTO_COR=['#e11d48','#1d4ed8','#15803d','#7c3aed','#ea580c','#0f766e','#a16207','#db2777','#0284c7','#4d7c0f','#86198f','#334155'];
