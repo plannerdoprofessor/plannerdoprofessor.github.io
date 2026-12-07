@@ -5,30 +5,44 @@ const HEAD_RX={nome:/^(nome|aluno|aluna|estudante|crian[cç]a|nome completo|nome
 const DATA_RX=/\b(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})\b/;
 const TEL_RX=/(\(?\d{2}\)?\s*9?\d{4}[-\s.]?\d{4})/;
 const MAIL_RX=/[^\s@;,]+@[^\s@;,]+\.[^\s@;,]+/;
-function titulo(n){if(n!==n.toUpperCase()&&n!==n.toLowerCase())return n;const pequenas=new Set(['da','de','do','das','dos','e']);
+function titulo(n){const pequenas=new Set(['da','de','do','das','dos','e']);
  return n.toLowerCase().split(/\s+/).map((w,i)=>i&&pequenas.has(w)?w:w.charAt(0).toUpperCase()+w.slice(1)).join(' ')}
 function dataISO(m){if(!m)return'';let[_,d,mo,y]=m;y=+y;if(y<100)y+=y>50?1900:2000;if(+mo>12||+d>31)return'';return y+'-'+pad(mo)+'-'+pad(d)}
-/* recebe linhas (texto ou células) e devolve [{nome,nasc,resp,tel,mail}] */
+/* rótulos que costumam vir nas listas: "mat: 2026008", "resp: Paulo", "tel: 9999-0000", "dnas: 28/09/2014" */
+const ROT=[['nome',/^(nome|aluno|aluna|estudante)$/i],['nasc',/^(d\.?\s*nasc|dnas|nasc|nascimento|data de nascimento|dn|anivers[aá]rio|data)$/i],['resp',/^(resp|resp\.|respons[aá]vel|m[aã]e|pai|fam[ií]lia|av[oó])$/i],['tel',/^(tel|tel\.|telefone|cel|celular|whats|whatsapp|fone|contato)$/i],['mail',/^(e-?mail|email)$/i],['mat',/^(mat|mat\.|matr[ií]cula|ra|rm|c[oó]d|c[oó]digo|n[ºo°]?\s*matr[ií]cula)$/i]];
+const TEL2_RX=/((?:\(?\d{2}\)?\s*)?9?\d{4}[-\s.]?\d{4})/;
 function lerLista(linhas){
- let rows=linhas.map(l=>Array.isArray(l)?l.map(c=>String(c??'').trim()):String(l).split(/\t|;|\s{2,}|\s\|\s|\s[-–—]\s/).map(c=>c.trim())).filter(r=>r.some(c=>c));
+ let rows=linhas.map(l=>Array.isArray(l)?l.map(c=>String(c??'').trim()):String(l).split(/\t|;|\||\s{2,}|\s[-–—]\s/).map(c=>c.trim())).filter(r=>r.some(c=>c));
  if(!rows.length)return[];
- // cabeçalho?
  let map=null;const h=rows[0];
- if(h.some(c=>HEAD_RX.nome.test(c))){map={};h.forEach((c,i)=>{for(const k of Object.keys(HEAD_RX))if(map[k]==null&&HEAD_RX[k].test(c)){map[k]=i;break}});rows=rows.slice(1)}
- // CSV com vírgula (só se não houve outro separador e várias colunas consistentes)
+ if(h.some(c=>HEAD_RX.nome.test(c))&&!h.some(c=>DATA_RX.test(c))){map={};h.forEach((c,i)=>{const cc=c.replace(/[:\s]+$/,'');for(const[k,rx]of ROT)if(map[k]==null&&(rx.test(cc)||(k!=='nasc'&&HEAD_RX[k]&&HEAD_RX[k].test(cc)))){map[k]=i;break}if(map.nasc==null&&HEAD_RX.nasc.test(cc)&&!Object.values(map).includes(i))map.nasc=i});rows=rows.slice(1)}
  if(!map&&rows.every(r=>r.length===1)&&rows.filter(r=>r[0].split(',').length>1).length>rows.length*.7)rows=rows.map(r=>r[0].split(',').map(c=>c.trim()));
  const out=[],vistos=new Set();
- rows.forEach(r=>{let nome='',nasc='',resp='',tel='',mail='';
-  if(map&&map.nome!=null){nome=r[map.nome]||'';nasc=dataISO((r[map.nasc]||'').match(DATA_RX));resp=r[map.resp]||'';tel=(r[map.tel]||'').match(TEL_RX)?.[1]||'';mail=(r[map.mail]||'').match(MAIL_RX)?.[0]||''}
-  else{const txt=r.join(' ; ');nasc=dataISO(txt.match(DATA_RX));tel=txt.match(TEL_RX)?.[1]||'';mail=txt.match(MAIL_RX)?.[0]||'';
-   // o nome é a primeira célula com letras que não é data/telefone/e-mail
-   const cel=r.map(c=>c.replace(DATA_RX,'').replace(TEL_RX,'').replace(MAIL_RX,'').trim()).filter(c=>/[a-zà-ú]{2}/i.test(c));nome=cel[0]||'';resp=cel[1]||''}
-  nome=nome.replace(/^\s*(\d{1,3}\s*[-.)º°:]?\s*|[-•*·–—]\s*)/,'').replace(/\s*[-–—,:]\s*$/,'').replace(/\s+/g,' ').trim();
-  resp=resp.replace(/^(m[aã]e|pai|resp\.?|respons[aá]vel)\s*[:\-]\s*/i,'').trim();
-  if(!/[a-zà-ú]{2}/i.test(nome)||nome.length>80)return;
-  if(/\d/.test(nome)||/^(lista|rela[cç][aã]o|turma|alunos?|escola|professor|ano letivo|total|s[eé]rie|nome)\b/i.test(nome))return;
+ rows.forEach(r=>{const o={nome:'',nasc:'',resp:'',tel:'',mail:'',mat:''};
+  const poe=(k,v)=>{v=(v||'').trim();if(!v||o[k])return;
+   if(k==='nasc'){const d=dataISO(v.match(DATA_RX));if(d)o.nasc=d;return}
+   if(k==='tel'){const t=v.match(TEL2_RX);o.tel=t?t[1]:v;return}
+   if(k==='mail'){const m=v.match(MAIL_RX);if(m)o.mail=m[0];return}
+   if(k==='resp'||k==='nome'){const t=v.match(TEL2_RX);if(t&&t[1].replace(/\D/g,'').length>=8){if(!o.tel)o.tel=t[1];v=v.replace(t[1],'').replace(/[\s,-]+$/,'').trim()}const ml=v.match(MAIL_RX);if(ml){if(!o.mail)o.mail=ml[0];v=v.replace(ml[0],'').trim()}if(!v)return}
+   o[k]=v};
+  if(map&&map.nome!=null){Object.entries(map).forEach(([k,i])=>{if(k!=='num')poe(k,r[i])})}
+  else r.forEach((c,idx)=>{
+   const m=c.match(/^([a-zà-ú.\sº°]{1,22}?)\s*[:=]\s*(.+)$/i)||c.match(/^([a-zà-ú.º°]{1,14})\s+(\(?\d.*)$/i);
+   if(m){const rot=m[1].trim();const it=ROT.find(([,rx])=>rx.test(rot));if(it){poe(it[0],m[2]);return}}
+   // telefone/e-mail/data embutidos no texto
+   let resto=c;const d=c.match(DATA_RX);if(d){poe('nasc',d[0]);resto=resto.replace(DATA_RX,'')}
+   const ml=resto.match(MAIL_RX);if(ml){poe('mail',ml[0]);resto=resto.replace(MAIL_RX,'')}
+   const so=resto.replace(/[\s()]/g,'');
+   if(/^\d+$/.test(so)){if(so.length>=8&&TEL2_RX.test(resto))poe('tel',resto);else if(so.length>=4)poe('mat',so);return} // nº de chamada (curto) é ignorado
+   const t=resto.match(TEL2_RX);if(t&&t[1].replace(/\D/g,'').length>=8){poe('tel',t[1]);resto=resto.replace(t[1],'')}
+   resto=resto.replace(/^\s*(\d{1,3}\s*[-.)º°:]?\s*|[-•*·–—]\s*)/,'').replace(/\s*[-–—,:]\s*$/,'').trim();
+   if(!/[a-zà-ú]{2}/i.test(resto))return;
+   if(!o.nome)o.nome=resto;else if(!o.resp)o.resp=resto});
+  let nome=(o.nome||'').replace(/^\s*(\d{1,3}\s*[-.)º°:]?\s*|[-•*·–—]\s*)/,'').replace(/\s+/g,' ').trim();
+  if(!/[a-zà-ú]{2}/i.test(nome)||nome.length>80||/\d/.test(nome)||/^(lista|rela[cç][aã]o|turma|alunos?|escola|professor|ano letivo|total|s[eé]rie|nome)\b/i.test(nome))return;
   const k=nome.toLowerCase();if(vistos.has(k))return;vistos.add(k);
-  out.push({nome:titulo(nome),nasc,resp:resp?titulo(resp):'',tel,mail})});
+  const resp=(o.resp||'').replace(/^(m[aã]e|pai|resp\.?|respons[aá]vel)\s*[:\-]\s*/i,'').trim();
+  out.push({nome:titulo(nome),nasc:o.nasc,resp:resp?titulo(resp):'',tel:o.tel,mail:o.mail,mat:o.mat})});
  return out}
 let XLSX_P=null;
 function carregaXLSX(){return XLSX_P||(XLSX_P=new Promise((ok,no)=>{if(window.XLSX)return ok(window.XLSX);const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=()=>ok(window.XLSX);s.onerror=()=>{XLSX_P=null;no()};document.head.appendChild(s)}))}
@@ -45,20 +59,27 @@ ACT.colaLista=()=>{if(!turmas().length){toast('Crie uma turma primeiro');editTur
   <div id="laP" style="margin-top:12px"></div>`,
   saveTxt:'Adicionar alunos',
   onOpen:md=>{const T=md.querySelector('#laT'),P=md.querySelector('#laP');
-   const exist=new Set(all('alunos').map(a=>a.turma+'|'+(a.nome||'').toLowerCase()));
+   const exist=new Set(all('alunos').map(a=>a.turma+'|'+nk(a.nome||'')));
    const mostra=()=>{const tur=md.querySelector('[name=turma]').value;
     if(!achados.length){P.innerHTML='';return}
     P.innerHTML=`<div class="row"><b>${achados.length} aluno(s) encontrado(s)</b><span class="mut small">— confira e corrija antes de adicionar. Desmarque o que não for aluno.</span></div>
-     <div class="scroll" style="max-height:300px;margin-top:6px"><table><thead><tr><th></th><th>Nome</th><th>Nascimento</th><th>Responsável</th><th>Telefone</th></tr></thead><tbody>${achados.map((a,i)=>{const dup=exist.has(tur+'|'+a.nome.toLowerCase());return`<tr data-i="${i}"><td><input type="checkbox" data-f="ok" ${dup?'':'checked'} style="width:auto"></td><td><input data-f="nome" value="${esc(a.nome)}">${dup?'<span class="small mut">já está na turma</span>':''}</td><td><input type="date" data-f="nasc" value="${esc(a.nasc)}"></td><td><input data-f="resp" value="${esc(a.resp)}"></td><td><input data-f="tel" value="${esc(a.tel)}"></td></tr>`}).join('')}</tbody></table></div>`};
+     <div class="scroll" style="max-height:300px;margin-top:6px"><table><thead><tr><th></th><th>Nome</th><th>Nascimento</th><th>Matrícula</th><th>Responsável</th><th>Telefone</th></tr></thead><tbody>${achados.map((a,i)=>{const dup=exist.has(tur+'|'+nk(a.nome));return`<tr data-i="${i}"><td><input type="checkbox" data-f="ok" ${dup?'':'checked'} style="width:auto"></td><td><input data-f="nome" value="${esc(a.nome)}">${dup?'<span class="small mut">já está na turma</span>':''}</td><td><input type="date" data-f="nasc" value="${esc(a.nasc)}"></td><td><input data-f="mat" value="${esc(a.mat||'')}" style="max-width:110px"></td><td><input data-f="resp" value="${esc(a.resp)}"></td><td><input data-f="tel" value="${esc(a.tel)}"></td></tr>`}).join('')}</tbody></table></div>`};
    let tm;T.oninput=()=>{clearTimeout(tm);tm=setTimeout(()=>{achados=lerLista(T.value.split(/\r?\n/));mostra()},250)};
    md.querySelector('[name=turma]').onchange=mostra;
    md.querySelector('#laF').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const linhas=await lerArquivo(f);achados=lerLista(linhas);T.value='';mostra();if(!achados.length)toast('Não encontrei nomes nesse arquivo.')}catch(err){toast('Não consegui ler esse arquivo. Tente colar a lista.')}};
    P.onchange=P.oninput=e=>{const tr=e.target.closest('tr');if(!tr)return;const a=achados[+tr.dataset.i];const f=e.target.dataset.f;if(f==='ok')a._fora=!e.target.checked;else a[f]=e.target.value}},
   save:md=>{const tur=md.querySelector('[name=turma]').value;const lista=achados.filter(a=>!a._fora&&a.nome.trim());
    if(!lista.length){toast('Cole a lista ou envie um arquivo primeiro.');return false}
-   const exist=new Set(all('alunos').map(a=>a.turma+'|'+(a.nome||'').toLowerCase()));let n=0;
-   lista.forEach(a=>{const o={nome:a.nome.trim(),nasc:a.nasc||'',turma:tur};if(a.resp||a.tel)o.resp=[{nome:a.resp||'',tel:a.tel||'',mail:a.mail||''}];put('alunos',o);n++});
-   SUB.turma=tur;toast(n+' aluno(s) adicionado(s)');render()}})};
+   const exist=new Set(all('alunos').map(a=>a.turma+'|'+nk(a.nome||'')));let n=0,pul=0;
+   lista.forEach(a=>{if(exist.has(tur+'|'+nk(a.nome))){pul++;return}const o={nome:a.nome.trim(),nasc:a.nasc||'',turma:tur};if(a.mat)o.matricula=a.mat;if(a.resp||a.tel)o.resp=[{nome:a.resp||'',tel:a.tel||'',mail:a.mail||''}];put('alunos',o);n++});
+   SUB.turma=tur;toast(n+' aluno(s) adicionado(s)'+(pul?` · ${pul} já estava(m) na turma`:''));render()}})};
+
+/* excluir vários alunos de uma vez (ex.: lista colada errado) */
+ACT.excluirVarios=()=>{const tid=SUB.turma||curTurma();const al=all('alunos').filter(a=>a.turma===tid).sort((a,b)=>(a.nome||'').localeCompare(b.nome||''));if(!al.length){toast('Nenhum aluno nesta turma.');return}
+ modal({title:'Excluir alunos',wide:true,body:`<p class="mut" style="margin-top:0">Marque quem deve sair desta turma. <a href="#" id="exT">Marcar todos</a> · <a href="#" id="exN">Desmarcar todos</a></p><div class="list" style="max-height:55vh;overflow:auto">${al.map(a=>`<label class="chk li"><input type="checkbox" data-id="${a.id}"> ${esc(a.nome)}</label>`).join('')}</div>`,
+  saveTxt:'Excluir marcados',onOpen:md=>{md.querySelector('#exT').onclick=e=>{e.preventDefault();md.querySelectorAll('[data-id]').forEach(c=>c.checked=true)};md.querySelector('#exN').onclick=e=>{e.preventDefault();md.querySelectorAll('[data-id]').forEach(c=>c.checked=false)}},
+  save:md=>{const ids=[...md.querySelectorAll('[data-id]:checked')].map(c=>c.dataset.id);if(!ids.length){toast('Marque pelo menos um aluno.');return false}
+   if(!confirm(`Excluir ${ids.length} aluno(s)? Chamadas e notas deles nesta turma deixam de aparecer.`))return false;ids.forEach(id=>del('alunos',id));toast(ids.length+' aluno(s) excluído(s)');render()}})};
 
 /* ---------- 2. Grade: assistente para montar os horários + pincel para preencher clicando ---------- */
 const hm=s=>{const[h,m]=(s||'0:0').split(':').map(Number);return h*60+(m||0)},mh=m=>pad(Math.floor(m/60))+':'+pad(m%60);
