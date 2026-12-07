@@ -146,19 +146,23 @@ function editPlano(id,pre={}){const p=id?clone(get('planos',id)):Object.assign({
  const t=get('turmas',p.turma);
  modal({title:id?'Plano de aula':'Novo plano de aula',wide:true,del:id?()=>{del('planos',id);render()}:null,
   extra:id?`<button class="btn" data-dup>Duplicar / repetir</button><button class="btn" data-exp>${ic('down')}Exportar</button>`:'',
-  body:`<div class="fg">${F('Data',inp('data',p.data,'date','id="pD"'))}${F('Turma',sel('turma',turmaOpts('—'),p.turma,'id="pT"'))}${F('Horário da grade',sel('slot',slotOpts(p.data,p.turma),p.slot??'','id="pS"'))}
+  body:`${id?'':(()=>{const ant=all('planos').filter(x=>x.titulo).sort((a,b)=>(b.data||'').localeCompare(a.data||'')).slice(0,40);return ant.length?`<div class="row" style="margin-bottom:10px"><span class="small b mut">Aproveitar um plano já feito:</span><select id="pCp" style="flex:1;min-width:200px"><option value="">— começar do zero —</option>${ant.map(x=>`<option value="${x.id}">${esc(fd(x.data).slice(0,5))} · ${esc(get('turmas',x.turma)?.nome||'')} · ${esc(x.comp||'')} — ${esc(x.titulo)}</option>`).join('')}</select></div>`:''})()}<div class="fg">${F('Data',inp('data',p.data,'date','id="pD"'))}${F('Turma',sel('turma',turmaOpts('—'),p.turma,'id="pT"'))}${F('Horário da grade',sel('slot',slotOpts(p.data,p.turma),p.slot??'','id="pS"'))}
    ${F('Disciplina / campo de experiência',`<input name="comp" list="pcl" value="${esc(p.comp||'')}"><datalist id="pcl">${matOpts(t).map(c=>`<option value="${esc(c)}">`).join('')}</datalist>`)}
    ${F('Tema da aula',inp('titulo',p.titulo,'text','placeholder="Ex.: Formas geométricas no dia a dia"'),'full')}
    <div class="full"><span class="b small mut">Código(s) BNCC</span><div class="row" style="margin-top:4px"><div class="codechips" id="pB">${(p.bncc||[]).map(c=>codeChip(c)).join('')}</div><button class="btn sm soft" data-bn>${ic('plus')}Escolher na BNCC</button></div></div>
-   ${F('Habilidade(s) — o que a criança/aluno deverá desenvolver',ta('habilidades',p.habilidades,'id="pH"'),'full')}
-   ${F('Objetivo de aprendizagem — o que se espera alcançar nesta aula',ta('objetivo',p.objetivo),'full')}
-   ${F('Conteúdo / experiência — o que será trabalhado',ta('conteudo',p.conteudo))}${F('Estratégia metodológica — como a aula será desenvolvida',ta('estrategia',p.estrategia))}
-   ${F('Recursos — livros, jogos, materiais',ta('recursos',p.recursos))}${F('Avaliação — como vou perceber a aprendizagem',ta('avaliacao',p.avaliacao))}
-   ${F('Adaptações / inclusão',ta('adaptacoes',p.adaptacoes,'placeholder="Ajustes para alunos com necessidades específicas"'))}${F('Tarefa / para casa',ta('tarefa',p.tarefa))}
+   ${F('Objetivo — o que se espera alcançar nesta aula',ta('objetivo',p.objetivo),'full')}
+   ${F('Como vai ser a aula — atividades e estratégia',ta('estrategia',p.estrategia))}${F('Recursos — livros, jogos, materiais',ta('recursos',p.recursos))}
    ${F('Status',sel('status',Object.entries(PSTAT).map(([k,v])=>[k,v[0]]),p.status))}<span></span>
-   ${F('Reflexão pós-aula — o que funcionou, o que ajustar',ta('reflexao',p.reflexao),'full')}${F('Observações',ta('obs',p.obs),'full')}</div>`,
+   <details class="full" ${[p.habilidades,p.conteudo,p.avaliacao,p.adaptacoes,p.tarefa,p.reflexao,p.obs].some(x=>x&&String(x).trim())?'open':''} style="border:1px dashed var(--line);border-radius:14px;padding:8px 12px">
+    <summary class="b" style="cursor:pointer">Mais detalhes (opcional): habilidades, conteúdo, avaliação, inclusão, tarefa, reflexão</summary>
+    <div class="fg" style="margin-top:10px">${F('Habilidade(s) — o que a criança/aluno deverá desenvolver',ta('habilidades',p.habilidades,'id="pH"'),'full')}
+    ${F('Conteúdo / experiência — o que será trabalhado',ta('conteudo',p.conteudo))}${F('Avaliação — como vou perceber a aprendizagem',ta('avaliacao',p.avaliacao))}
+    ${F('Adaptações / inclusão',ta('adaptacoes',p.adaptacoes,'placeholder="Ajustes para alunos com necessidades específicas"'))}${F('Tarefa / para casa',ta('tarefa',p.tarefa))}
+    ${F('Reflexão pós-aula — o que funcionou, o que ajustar',ta('reflexao',p.reflexao),'full')}${F('Observações',ta('obs',p.obs),'full')}</div></details></div>`,
   onOpen:md=>{const upd=()=>{const tid=$('#pT',md).value;$('#pS',md).innerHTML=slotOpts($('#pD',md).value,tid).map(([v,l])=>`<option value="${esc(v)}">${esc(l)}</option>`).join('');$('#pcl',md).innerHTML=matOpts(get('turmas',tid)).map(c=>`<option value="${esc(c)}">`).join('')};
    $('#pD',md).onchange=upd;$('#pT',md).onchange=upd;
+   $('#pCp',md)?.addEventListener('change',e=>{const s=get('planos',e.target.value);if(!s)return;['titulo','objetivo','estrategia','recursos','habilidades','conteudo','avaliacao','adaptacoes','tarefa'].forEach(k=>{const el=$(`[name=${k}]`,md);if(el)el.value=s[k]||''});
+    if(!$('[name=comp]',md).value)$('[name=comp]',md).value=s.comp||'';$('#pB',md).innerHTML=(s.bncc||[]).map(c=>codeChip(c)).join('');const dt=$('details',md);if(dt&&[s.habilidades,s.conteudo,s.avaliacao].some(Boolean))dt.open=true;toast('Plano copiado — ajuste o que quiser')});
    $('#pS',md).addEventListener('change',()=>{const g=grade(),c=g.cel[weekday($('#pD',md).value)+'_'+$('#pS',md).value];if(c&&c.comp&&!$('[name=comp]',md).value)$('[name=comp]',md).value=c.comp});
    md.addEventListener('click',ev=>{const x=ev.target.closest('[data-rmc]');if(x)x.closest('.code').remove()});
    $('[data-bn]',md).onclick=()=>{const tt=get('turmas',$('#pT',md).value);const cur=$$('#pB [data-c]',md).map(x=>x.dataset.c);
