@@ -78,7 +78,7 @@ const DRV={tok:null,exp:0,tc:null,state:'off',busy:false,again:false,timer:null,
  async onToken(r){if(r.error){this.state='off';this.ui();return}this.tok=r.access_token;this.exp=Date.now()+((+r.expires_in||3600)-90)*1000;
   try{sessionStorage.setItem('pc-tok',JSON.stringify({tok:this.tok,exp:this.exp}))}catch(e){}
   try{const me=await(await this.api('https://www.googleapis.com/drive/v3/about?fields=user')).json();const em=me.user?.emailAddress||'';const owner=LS.get('pc-owner','');
-   if(owner&&em&&owner!==em&&TYPES.some(t=>S[t].size)){modal({title:'Outra conta Google',body:`<p>Este aparelho tem dados do planner de <b>${esc(owner)}</b>. Você entrou como <b>${esc(em)}</b>.</p><p>Para não misturar os dados de duas pessoas, posso limpar este aparelho e carregar os dados de ${esc(em)} do Drive. Os dados de ${esc(owner)} continuam seguros no Drive dela/dele.</p>`,saveTxt:'Limpar aparelho e carregar '+esc(em),
+   if(owner&&em&&owner!==em&&TYPES.some(t=>S[t].size)){modal({title:'Outra conta Google',body:`<p>Este aparelho tem dados do planner de <b>${esc(owner)}</b>. Você entrou como <b>${esc(em)}</b>.</p><p>Para não misturar os dados de duas pessoas, posso limpar este aparelho e carregar os dados de ${esc(em)} do Drive. ${BETA?'Atenção: nesta versão de teste os dados não vão para o Drive — os de '+esc(owner)+' serão apagados deste aparelho.':'Os dados de '+esc(owner)+' continuam guardados no Google Drive dessa conta.'}</p>`,saveTxt:'Limpar aparelho e carregar '+esc(em),
      save:async()=>{LS.set('pc-welcome',true);await STORE.wipe();this.meta={folder:null,known:{},dirty:[]};this.saveMeta();LS.set('pc-owner',em);this.email=em;LS.set('pc-email',em);render();this.sync()},onCancel:()=>this.disconnect(true)});return}
    if(em){LS.set('pc-owner',em);this.email=em;LS.set('pc-email',em)}LS.set('pc-welcome',true);await LIC.verificar();render()}catch(e){}
   this.sync()},
@@ -164,7 +164,8 @@ const FONTES={Nunito:['Nunito','Fredoka'],Quicksand:['Quicksand','Quicksand'],Po
 const TEMA_LEG={coruja:'#1f6f6b',lousa:'#2d5c4c',lavanda:'#6a4fb8',girassol:'#a8670a',oceano:'#1b6aa0',rosa:'#bb3f74',terra:'#9b4a2c'};
 function lum(hex){const h=hex.replace('#','');const[r,g,b]=[0,2,4].map(i=>parseInt(h.substr(i,2),16)/255).map(v=>v<=.03928?v/12.92:((v+.055)/1.055)**2.4);return .2126*r+.7152*g+.0722*b}
 const fontsLoaded=new Set(['Nunito','Fredoka']);
-function applyTheme(){const p=prefs(),r=document.documentElement,st=r.style;const cor=/^#[0-9a-f]{6}$/i.test(p.cor||'')?p.cor:(TEMA_LEG[p.tema]||'#1f6f6b');
+let TEMA_NEUTRO=false;
+function applyTheme(neutro){TEMA_NEUTRO=!!neutro;const p=neutro?{}:prefs(),r=document.documentElement,st=r.style;const cor=/^#[0-9a-f]{6}$/i.test(p.cor||'')?p.cor:(TEMA_LEG[p.tema]||'#1f6f6b');
   st.setProperty('--pb',cor);st.setProperty('--acc',/^#[0-9a-f]{6}$/i.test(p.acc||'')?p.acc:'#f4b33e');st.setProperty('--pil',lum(cor)>.45?'#1d2327':'#ffffff');
   const f=FUNDOS[p.fundo]||FUNDOS.neutro;if(p.fundo==='cor'){st.setProperty('--bgL',`color-mix(in srgb,${cor} 7%,#fbfbfa)`);st.setProperty('--bgD',`color-mix(in srgb,${cor} 12%,#0f1113)`)}else{st.setProperty('--bgL',f[1]);st.setProperty('--bgD',f[2])}
   const fo=FONTES[p.fonte]||FONTES.Nunito;fo.forEach(n=>{if(!fontsLoaded.has(n)){fontsLoaded.add(n);const l=document.createElement('link');l.rel='stylesheet';l.href='https://fonts.googleapis.com/css2?family='+n.replace(/ /g,'+')+':wght@400;600;700&display=swap';document.head.appendChild(l)}});
@@ -218,7 +219,7 @@ function render(){applyTheme();VIEW=(location.hash.slice(1)||'inicio');if(!V[VIE
   const item=NAV.find(n=>n[0]===VIEW);$('#ttl').textContent=item?item[1]:'';topBanner();DRV.ui();
   const mn=$('#main');mn.onclick=mn.oninput=mn.onchange=null;
   if(!READY){mn.innerHTML='<div class="loading"><svg class="owl big bob"><use href="#owl"/></svg><p>Abrindo seu planner…</p></div>';return}
-  const gate=!DEMO&&LIC.ligada()&&!LIC.valida();document.body.classList.toggle('gated',gate);if(gate){mn.innerHTML=LIC.tela();LIC.wire();return}
+  const gate=!DEMO&&LIC.ligada()&&!LIC.valida();document.body.classList.toggle('gated',gate);if(gate!==TEMA_NEUTRO)applyTheme(gate);if(gate){mn.innerHTML=LIC.tela();LIC.wire();return}
   if(!DEMO&&CONF.googleClientId&&!DRV.tok&&!LS.get('pc-welcome',false)&&!TYPES.some(t=>[...S[t].values()].some(o=>live(o)&&o.id!=='meta'))){mn.innerHTML=welcomeHtml();return}
   try{mn.innerHTML=V[VIEW]();(A[VIEW]||(()=>{}))()}catch(e){console.error(e);mn.innerHTML=`<div class="alert">Algo deu errado nesta tela: ${esc(e.message)}</div>`}
   $('#side').classList.remove('open')}
@@ -254,8 +255,8 @@ ACT.drive=()=>DRV.connect();
 /* Sair da conta: no computador de outra pessoa, apaga tudo deste navegador (os dados continuam no Drive). */
 ACT.sair=async()=>{if(DEMO){toast('Saia da turma modelo primeiro.');return}
  if(DRV.tok&&DRV.meta.dirty.length){toast('Enviando suas últimas alterações ao Drive…');try{await DRV.sync()}catch(e){}}
- const pend=DRV.meta.dirty.length,em=DRV.email||LS.get('pc-owner','');
- modal({title:'Sair da conta',body:`<p>${em?'Você está usando o planner como <b>'+esc(em)+'</b>.':''} Seus dados continuam guardados no seu Google Drive.</p>
+ const pend=BETA?0:DRV.meta.dirty.length,em=DRV.email||LS.get('pc-owner','');
+ modal({title:'Sair da conta',body:`<p>${em?'Você está usando o planner como <b>'+esc(em)+'</b>.':''} ${BETA?'Versão de teste: aqui os dados ficam só neste aparelho e não vão para o Drive.':'Seus dados continuam guardados no seu Google Drive.'}</p>
   ${pend?`<div class="alert">Há <b>${pend}</b> alteração(ões) que ainda não foram para o Drive (sem internet ou sessão expirada). Se apagar os dados deste aparelho agora, elas se perdem. Reconecte o Drive antes, se puder.</div>`:''}
   <label class="row" style="gap:10px;align-items:flex-start;margin-top:10px"><input type="checkbox" id="sairApaga" ${pend?'':'checked'} style="width:auto;margin-top:4px"><span><b>Este computador não é meu</b> — apagar meus dados deste aparelho ao sair (recomendado em PC da escola ou de outra pessoa).</span></label>`,
   saveTxt:'Sair',save:async md=>{const apaga=md.querySelector('#sairApaga').checked;
@@ -459,7 +460,7 @@ const LIC={
    <button class="btn soft" data-act="demo">${ic('spark')} Conhecer pela turma modelo</button>
    <p class="small mut" style="margin-top:16px">A turma modelo é livre para testar. Seus dados ficam só no seu Google Drive.</p></div></div>`},
  wire(){const mn=$('#main');mn.onclick=async e=>{const b=e.target.closest('[data-lic]');if(!b)return;e.preventDefault();
-   if(b.dataset.lic==='trocar'){DRV.disconnect();LS.del('pc-lic');render();return}
+   if(b.dataset.lic==='trocar'){ACT.sair();return}
    const k=($('#licK').value||'').toUpperCase().replace(/[^A-Z0-9]/g,'');const er=$('#licE');
    if(k.length<8){er.textContent='Digite a chave completa.';return}
    b.disabled=true;er.textContent='Conferindo…';
