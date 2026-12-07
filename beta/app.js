@@ -124,7 +124,7 @@ const DRV={tok:null,exp:0,tc:null,state:'off',busy:false,again:false,timer:null,
   const now=Date.now();TYPES.forEach(t=>{const keep=new Set();(j.dados[t]||[]).forEach(o=>{if(o&&o.id){keep.add(o.id);S[t].set(o.id,Object.assign(clone(o),{upd:now}))}});
    S[t].forEach((o,id)=>{if(!keep.has(id)&&live(o)){const tb={id,_del:true,upd:now};if(o.ano)tb.ano=o.ano;S[t].set(id,tb)}});S[t].forEach(o=>{const n=fileOf(t,o);if(!this.meta.dirty.includes(n))this.meta.dirty.push(n)})});
   this.saveMeta();await STORE.saveAll();await this.sync()},
- ui(){const pend=this.meta.dirty.length;const m={nocfg:['warn','Salvo só neste aparelho'],preview:['warn','Prévia — salva só neste navegador'],beta:['warn','Versão de teste — dados separados'],off:['warn','Conectar ao Google Drive'],expired:['warn','Reconectar o Google Drive'],sync:['','Sincronizando com o Drive…'],ok:['ok','Salvo no seu Google Drive'],err:['warn','Sem conexão — tentando de novo'],full:['warn','Google Drive cheio — libere espaço']};
+ ui(){const sb=document.getElementById('sairBtn');if(sb)sb.hidden=DEMO||!(this.tok||this.email||LS.get('pc-owner',''));const pend=this.meta.dirty.length;const m={nocfg:['warn','Salvo só neste aparelho'],preview:['warn','Prévia — salva só neste navegador'],beta:['warn','Versão de teste — dados separados'],off:['warn','Conectar ao Google Drive'],expired:['warn','Reconectar o Google Drive'],sync:['','Sincronizando com o Drive…'],ok:['ok','Salvo no seu Google Drive'],err:['warn','Sem conexão — tentando de novo'],full:['warn','Google Drive cheio — libere espaço']};
   let[c,t]=m[this.state]||m.off;if(DEMO){c='warn';t='Turma modelo — nada é salvo'}else if(this.state==='ok'&&pend){c='';t='Enviando ao Drive…'}
   const el=$('#sync');if(el){el.className='sync '+c;$('#syncTxt').textContent=t}
   const b=$('#driveBtn');if(b){const need=!DEMO&&['off','expired','err','full'].includes(this.state)&&this.tc;b.hidden=!need;b.lastChild.textContent=this.state==='expired'?' Reconectar Drive':this.state==='err'?' Tentar sincronizar':' Conectar Drive'}}};
@@ -250,7 +250,20 @@ function empty(msg,btn){return`<div class="empty"><svg class="owl"><use href="#o
 /* ---------- ações globais (delegação) ---------- */
 const ACT={};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;const f=ACT[b.dataset.act];if(f){if(!b.matches('input'))e.preventDefault();f(b,e)}});
-ACT.drive=()=>DRV.connect();ACT.voltaAno=()=>{VIEWANO=null;SUB={};render()};
+ACT.drive=()=>DRV.connect();
+/* Sair da conta: no computador de outra pessoa, apaga tudo deste navegador (os dados continuam no Drive). */
+ACT.sair=async()=>{if(DEMO){toast('Saia da turma modelo primeiro.');return}
+ if(DRV.tok&&DRV.meta.dirty.length){toast('Enviando suas últimas alterações ao Drive…');try{await DRV.sync()}catch(e){}}
+ const pend=DRV.meta.dirty.length,em=DRV.email||LS.get('pc-owner','');
+ modal({title:'Sair da conta',body:`<p>${em?'Você está usando o planner como <b>'+esc(em)+'</b>.':''} Seus dados continuam guardados no seu Google Drive.</p>
+  ${pend?`<div class="alert">Há <b>${pend}</b> alteração(ões) que ainda não foram para o Drive (sem internet ou sessão expirada). Se apagar os dados deste aparelho agora, elas se perdem. Reconecte o Drive antes, se puder.</div>`:''}
+  <label class="row" style="gap:10px;align-items:flex-start;margin-top:10px"><input type="checkbox" id="sairApaga" ${pend?'':'checked'} style="width:auto;margin-top:4px"><span><b>Este computador não é meu</b> — apagar meus dados deste aparelho ao sair (recomendado em PC da escola ou de outra pessoa).</span></label>`,
+  saveTxt:'Sair',save:async md=>{const apaga=md.querySelector('#sairApaga').checked;
+   try{google.accounts.id&&google.accounts.id.disableAutoSelect()}catch(e){}
+   DRV.disconnect();LS.del('pc-lic');LS.del('pc-welcome');
+   if(apaga){await STORE.wipe();DRV.meta={folder:null,known:{},dirty:[]};DRV.saveMeta();LS.del('pc-owner');
+    try{Object.keys(localStorage).filter(k=>k.startsWith(LSP('pc-'))).forEach(k=>localStorage.removeItem(k))}catch(e){}}
+   toast(apaga?'Você saiu e os dados foram apagados deste aparelho.':'Você saiu da conta.');setTimeout(()=>location.reload(),600)}})};ACT.voltaAno=()=>{VIEWANO=null;SUB={};render()};
 ACT.menu=()=>{modal({title:'Ir para',body:`<div class="menu">${NAV.filter(n=>n[0]!=='g'&&navOn(n[0])).map(([n,l,i])=>`<button data-go="${n}">${ic(i)}${l}</button>`).join('')}</div>`,onOpen:(md,close)=>md.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g){close();go(g.dataset.go)}})})};
 ACT.quick=()=>{const q=[['chamada','check','Chamada',()=>go('chamada')],['planos','book','Plano de aula',()=>editPlano()],['relatorios','doc','Relatório',()=>go('relatorios',{edit:'novo'})],['anotacoes','note','Anotação',()=>editAnot()],['anotacoes','check','Tarefa',()=>editTarefa()],['agenda','party','Evento',()=>editEvento()],['reunioes','talk','Reunião',()=>go('reunioes',{edit:'novo'})],['alunos','users','Aluno',()=>editAluno()]].filter(x=>navOn(x[0]));
  modal({title:'Criar novo',body:`<div class="menu">${q.map((x,i)=>`<button data-q="${i}">${ic(x[1])}${x[2]}</button>`).join('')}</div>`,onOpen:(md,close)=>md.addEventListener('click',e=>{const i=e.target.closest('[data-q]')?.dataset.q;if(i==null)return;close();q[i][3]()})})};
