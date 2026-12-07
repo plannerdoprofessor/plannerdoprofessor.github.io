@@ -85,7 +85,8 @@ const DRV={tok:null,exp:0,tc:null,state:'off',busy:false,again:false,timer:null,
   setInterval(()=>{if(this.tok&&document.visibilityState==='visible')this.sync()},90000);
   document.addEventListener('visibilitychange',()=>{if(this.tok)this.sync()});addEventListener('online',()=>{if(this.tok)this.sync()})},
  connect(){if(DEMO){toast('Saia da turma modelo para conectar seu Drive.');return}if(!this.tc){toast(this.state==='preview'?'Na prévia dentro do Claude o Drive não funciona — use o endereço oficial do app.':'O login com Google ainda não foi configurado neste endereço.');return}
-  this.tc.requestAccessToken({prompt:this.email?'':'consent',login_hint:this.email||undefined})},
+  /* sem conta aberta (primeira vez ou depois de sair): sempre mostra a lista de contas do Google; reconectar a mesma conta é silencioso */
+  this.tc.requestAccessToken(this.email?{prompt:'',login_hint:this.email}:{prompt:'select_account'})},
  async onToken(r){if(r.error){this.state='off';this.ui();return}this.tok=r.access_token;this.exp=Date.now()+((+r.expires_in||3600)-90)*1000;
   try{sessionStorage.setItem('pc-tok',JSON.stringify({tok:this.tok,exp:this.exp}))}catch(e){}
   try{const me=await(await this.api('https://www.googleapis.com/drive/v3/about?fields=user')).json();const em=me.user?.emailAddress||'';const owner=LS.get('pc-owner','');
