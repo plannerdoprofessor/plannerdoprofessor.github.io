@@ -40,16 +40,19 @@ const S={};TYPES.forEach(t=>S[t]=new Map());
 let READY=false,DEMO=false,REAL=null,VIEWANO=null;
 const anoAtivo=()=>String((S.cfg.get('prefs')||{}).anoAtual||new Date().getFullYear());
 const viewAno=()=>VIEWANO||anoAtivo();
-const arquivado=()=>viewAno()!==anoAtivo();
+const arquivado=()=>+viewAno()<+anoAtivo();
+const futuro=()=>+viewAno()>+anoAtivo();
+const anoEditavel=y=>+y>=+anoAtivo();
 const live=o=>o&&!o._del;
+function celNa(g,d,i){const x=g.exc&&g.exc[d+'_'+i];if(x)return x.cancel?null:x;return g.cel[weekday(d)+'_'+i]}
 const all=t=>[...S[t].values()].filter(o=>live(o)&&(!YEAR_T.has(t)||String(o.ano||anoAtivo())===viewAno()));
 const get=(t,id)=>{const o=S[t].get(id);return live(o)?o:undefined};
 const cfg=id=>get('cfg',id)||{id};
 function put(t,o,{now}={}){if(!o.id)o.id=uid();
-  if(YEAR_T.has(t)){if(!o.ano)o.ano=viewAno();if(String(o.ano)!==anoAtivo()&&!DEMO){toast('Este ano letivo está arquivado — somente consulta.');return o}}
-  if(t==='cfg'&&/-\d{4}$/.test(o.id)&&o.id.slice(-4)!==anoAtivo()&&!DEMO&&!o._ok){toast('Este ano letivo está arquivado — somente consulta.');return o}
+  if(YEAR_T.has(t)){if(!o.ano)o.ano=viewAno();if(!anoEditavel(o.ano)&&!DEMO){toast('Este ano letivo está arquivado — somente consulta.');return o}}
+  if(t==='cfg'&&/-\d{4}$/.test(o.id)&&!anoEditavel(o.id.slice(-4))&&!DEMO&&!o._ok){toast('Este ano letivo está arquivado — somente consulta.');return o}
   delete o._ok;o.upd=Date.now();S[t].set(o.id,o);persist(t,o,now);return o}
-function del(t,id){const o=S[t].get(id);if(!o)return;if(YEAR_T.has(t)&&String(o.ano||anoAtivo())!==anoAtivo()&&!DEMO){toast('Ano arquivado — somente consulta.');return}
+function del(t,id){const o=S[t].get(id);if(!o)return;if(YEAR_T.has(t)&&!anoEditavel(o.ano||anoAtivo())&&!DEMO){toast('Ano arquivado — somente consulta.');return}
   const tomb={id,_del:true,upd:Date.now()};if(o.ano)tomb.ano=o.ano;S[t].set(id,tomb);persist(t,tomb,true)}
 const saveT={};
 function persist(t,o,now){if(DEMO)return;clearTimeout(saveT[t]);saveT[t]=setTimeout(()=>STORE.save(t),now?0:350);DRV.mark(fileOf(t,o))}
@@ -143,6 +146,7 @@ function setSync(){DRV.ui()}
 function banner(msg,kind,btn){$('#banner').innerHTML=msg?`<div class="alert ${kind||''}">${ic('alert')}<span class="sp">${esc(msg)}</span>${btn||''}</div>`:''}
 function topBanner(){if(BETA&&!DEMO){banner('VERSÃO DE TESTE: aqui conferimos as melhorias antes de liberar para todos. Os dados daqui são separados e não vão para o Drive — use a turma modelo.','amb','<a class="btn sm" href="../">Ir para a versão oficial</a>');return}const volta=arquivado()?`<button class="btn sm" data-act="voltaAno">Voltar para ${anoAtivo()}</button>`:'';
  if(DEMO)banner('Você está na TURMA MODELO: dados fictícios para testar à vontade: mude o que quiser e veja funcionando. Nada é salvo, o Drive e a IA ficam desligados e, ao sair ou recarregar, tudo volta ao original.'+(arquivado()?' Consultando '+viewAno()+' (arquivado).':''),'amb',volta+'<button class="btn sm" data-act="sairDemo">Sair da turma modelo</button>');
+ else if(futuro())banner('Preparando o ano letivo de '+viewAno()+': planeje à vontade (turmas, grade, planos). Quando o ano começar, vá em Anos letivos e toque em Tornar ano ativo.','info',`<button class="btn sm" data-act="voltaAno">Voltar para ${anoAtivo()}</button>`);
  else if(arquivado())banner('Consultando o ano letivo de '+viewAno()+' (arquivado, somente consulta).','info',`<button class="btn sm" data-act="voltaAno">Voltar para ${anoAtivo()}</button>`);
  else if(DRV.state==='preview')banner('Prévia dentro do Claude: aqui os dados ficam só neste navegador. No endereço oficial do app, cada professor entra com o próprio Google e salva no próprio Drive.','info');
  else banner('')}

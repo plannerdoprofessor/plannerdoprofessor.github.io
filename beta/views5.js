@@ -105,7 +105,7 @@ ACT.celEd=b=>{const p=SUB.pincel;if(!p)return _celEd(b);const k=b.dataset.k;cons
 /* ---------- 3. Planos: planejar a semana de uma vez e copiar de um plano anterior ---------- */
 ACT.semanaRapida=()=>{const g=grade();if(!g.per.length){toast('Monte sua grade primeiro.');go('grade');return}
  const sem=SUB.sem||mondayOf(today());const dias=g.dias.length?g.dias:[1,2,3,4,5];const tf=SUB.tf||'';const linhas=[];
- dias.forEach(wd=>{const d=addDays(sem,wd===0?6:wd-1);g.per.forEach((pe,i)=>{const c=g.cel[wd+'_'+i];if(!c||!c.turma||matCor(c.comp).vaga||(tf&&c.turma!==tf))return;
+ dias.forEach(wd=>{const d=addDays(sem,wd===0?6:wd-1);g.per.forEach((pe,i)=>{const c=celNa(g,d,i);if(!c||!c.turma||matCor(c.comp).vaga||(tf&&c.turma!==tf))return;
   const p=all('planos').find(x=>x.data===d&&x.turma===c.turma&&String(x.slot)===String(i));linhas.push({d,wd,i,pe,c,p})})});
  if(!linhas.length){toast('Não há aulas na grade desta semana'+(tf?' para essa turma':'')+'.');return}
  modal({title:`Planejar a semana — ${fd(sem).slice(0,5)} a ${fd(addDays(sem,6)).slice(0,5)}`,wide:true,
@@ -120,3 +120,51 @@ ACT.semanaRapida=()=>{const g=grade();if(!g.per.length){toast('Monte sua grade p
    toast(n?n+' plano(s) salvo(s)':'Nada mudou');render()}})};
 const _Vplanos=V.planos;
 V.planos=()=>_Vplanos().replace('<button class="btn pri" data-act="novoPlano">',`<button class="btn" data-act="semanaRapida">${ic('cal')}Planejar a semana</button><button class="btn pri" data-act="novoPlano">`);
+
+/* ---------- 4. Trocas e cancelamentos só em uma data (inversão de aulas, dobradinha, feriado, passeio) ---------- */
+const salvaGrade=g=>{g.id='grade-'+viewAno();put('cfg',g,{now:1});render()};
+ACT.trocaAula=b=>{const d=b.dataset.d,i=+b.dataset.slot,g=grade();const k=d+'_'+i;const x=g.exc&&g.exc[k];const normal=g.cel[weekday(d)+'_'+i]||{};const c=x&&!x.cancel?x:normal;
+ const optsM=()=>{const ms=materias();return`<option value="">— escolha —</option>${ms.map(m=>`<option value="${esc(m.nome)}" ${nk(m.nome)===nk(c.comp)?'selected':''}>${esc(m.nome)}${m.tipo==='vaga'?' (vaga)':''}</option>`).join('')}`};
+ modal({title:`Só em ${DIAS[weekday(d)]}, ${fd(d)} · ${g.per[i]?.ini||''}`,
+  body:`<p class="mut" style="margin-top:0">Normalmente: <b>${normal.comp?esc((normal.turma?turmaNome(get('turmas',normal.turma),true)+' · ':'')+normal.comp):'horário vago'}</b>. A grade de sempre não muda — isto vale só para a data escolhida.</p>
+  <label class="chk"><input type="checkbox" name="cancel" ${x&&x.cancel?'checked':''}> Não haverá aula neste horário (feriado, passeio, reunião…)</label>
+  <div class="fg" id="trF" style="margin-top:10px">${F('Turma',sel('turma',turmaOpts('— nenhuma —'),c.turma||''))}${F('Matéria ou vaga',`<select name="comp">${optsM()}</select>`)}${F('Motivo (opcional)',inp('motivo',x?.motivo||'','text','placeholder="Ex.: troca com a prof. Ana, dobradinha"'),'full')}</div>
+  ${F('Repetir a troca nas próximas semanas',inp('rep','0','number','min="0" max="20"'))}<p class="small mut">0 = só nesta data. Ex.: 1 = esta semana e a próxima.</p>`,
+  saveTxt:'Salvar troca',del:x?()=>{const gg=clone(grade());delete gg.exc[k];salvaGrade(gg)}:null,
+  onOpen:md=>{const cb=md.querySelector('[name=cancel]'),fx=()=>md.querySelector('#trF').querySelectorAll('select').forEach(s=>s.disabled=cb.checked);cb.onchange=fx;fx()},
+  save:md=>{const f=form(md);const gg=clone(grade());gg.exc=gg.exc||{};const reps=Math.max(0,Math.min(20,+f.rep||0));
+   const val=f.cancel?{cancel:true,motivo:f.motivo||''}:{turma:f.turma||'',comp:f.comp||'',motivo:f.motivo||''};
+   if(!f.cancel&&!f.comp){toast('Escolha a matéria (ou marque que não haverá aula)');return false}
+   for(let w=0;w<=reps;w++)gg.exc[addDays(d,7*w)+'_'+i]={...val};salvaGrade(gg);toast(reps?`Troca aplicada em ${reps+1} semanas`:'Troca salva só para '+fd(d))}})};
+ACT.trocaDesfaz=b=>{const gg=clone(grade());if(gg.exc){delete gg.exc[b.dataset.k];salvaGrade(gg)}};
+/* lista de trocas programadas na tela da grade */
+const _Vgrade2=V.grade;
+V.grade=()=>{let h=_Vgrade2();const g=grade();if((SUB.tab||'minha')!=='minha'||!g.exc)return h;
+ const hoje=today();const ex=Object.entries(g.exc).filter(([k])=>k.slice(0,10)>=hoje).sort((a,b)=>a[0].localeCompare(b[0]));if(!ex.length)return h;
+ return h+`<div class="card" style="margin-top:14px"><h3 style="margin-top:0">${ic('cal')}Trocas programadas (só nessas datas)</h3><div class="list">${ex.map(([k,x])=>{const d=k.slice(0,10),i=+k.slice(11);return`<div class="li"><span class="b nowrap" style="min-width:120px">${DIAS3[weekday(d)]} ${esc(fd(d).slice(0,5))} · ${esc(g.per[i]?.ini||'')}</span><span class="sp">${x.cancel?'<span class="chip gray">sem aula</span>':matChip(x.comp)+(x.turma?' <span class="small mut">'+esc(turmaNome(get('turmas',x.turma),true))+'</span>':'')} <span class="small mut">${esc(x.motivo||'')}</span></span><button class="btn sm" data-act="trocaAula" data-d="${d}" data-slot="${i}">Editar</button><button class="iconbtn sm ghost" data-act="trocaDesfaz" data-k="${k}" aria-label="Desfazer">${ic('x')}</button></div>`}).join('')}</div><p class="small mut" style="margin-bottom:0">Para trocar uma aula numa data, use o botão ⇄ na aula, em Planos de aula › Semana.</p></div>`};
+
+/* ---------- 5. Chamada do mês: lançar várias datas de uma vez (ex.: passar o caderno de papel para o planner) ---------- */
+const STC=['','P','F','FJ','A'],STCOR={P:'#2e7d32',F:'#c62828',FJ:'#ef6c00',A:'#6d4c41'};
+const _Vchamada=V.chamada;
+V.chamada=()=>{const ts=turmas();if(!ts.length)return _Vchamada();
+ const tabs=`<div class="tabs"><button class="${SUB.cmes?'':'on'}" data-act="cModo" data-v="">Chamada do dia</button><button class="${SUB.cmes?'on':''}" data-act="cModo" data-v="1">Mês inteiro (lançamento rápido)</button></div>`;
+ if(!SUB.cmes)return tabs+_Vchamada();
+ const tid=ts.find(t=>t.id===(SUB.turma||curTurma()))?.id||ts[0].id;const mes=SUB.mes||today().slice(0,7);const g=grade();const dl=(g.dias&&g.dias.length?g.dias:[1,2,3,4,5]);
+ const [Y,M]=mes.split('-').map(Number);const nd=new Date(Y,M,0).getDate();const dias=[];for(let k=1;k<=nd;k++){const d=mes+'-'+pad(k);if(dl.includes(weekday(d)))dias.push(d)}
+ const al=all('alunos').filter(a=>a.turma===tid&&!a.inativo).sort((a,b)=>(a.nome||'').localeCompare(b.nome||''));
+ const doc=d=>get('chamadas',tid+'_'+d);let nomeMes=new Date(Y,M-1,1).toLocaleDateString('pt-BR',{month:'long',year:'numeric'});nomeMes=nomeMes.charAt(0).toUpperCase()+nomeMes.slice(1);
+ return tabs+`<div class="toolbar">${F('Turma',sel('cmT',ts.map(t=>[t.id,turmaNome(t,true)]),tid,'id="cmT"'))}<div class="row"><button class="iconbtn" data-act="cMes" data-n="-1" aria-label="Mês anterior">${ic('left')}</button><b style="min-width:150px;text-align:center;">${esc(nomeMes)}</b><button class="iconbtn" data-act="cMes" data-n="1" aria-label="Próximo mês">${ic('right')}</button></div></div>
+ <p class="small mut">Toque na célula para trocar: vazio → <b style="color:${STCOR.P}">P</b> presente → <b style="color:${STCOR.F}">F</b> falta → <b style="color:${STCOR.FJ}">FJ</b> falta justificada → <b style="color:${STCOR.A}">A</b> atraso → vazio. Toque no <b>dia</b> do cabeçalho para marcar todos os vazios como presentes. Salva sozinho.</p>
+ ${al.length?`<div class="card tblcard"><div class="scroll"><table class="cmes" style="font-size:13px"><thead><tr><th style="text-align:left;position:sticky;left:0;background:var(--card,#fff)">Aluno</th>${dias.map(d=>`<th><button class="btn sm ghost" data-act="cDiaP" data-d="${d}" title="Todos presentes" style="padding:2px 4px;min-width:30px">${+d.slice(8)}<br><span class="small mut">${DIAS3[weekday(d)].slice(0,1)}</span></button></th>`).join('')}<th>Faltas</th></tr></thead>
+ <tbody>${al.map(a=>{let fx=0;return`<tr><td class="nowrap" style="position:sticky;left:0;background:var(--card,#fff)"><b>${esc(a.nome)}</b></td>${dias.map(d=>{const s=doc(d)?.regs?.[a.id]?.s||'';if(s==='F')fx++;return`<td style="padding:2px"><button data-act="cCel" data-a="${a.id}" data-d="${d}" style="width:30px;height:28px;border-radius:8px;border:1px solid var(--line);background:${s?STCOR[s]:'transparent'};color:${s?'#fff':'inherit'};font-weight:800;cursor:pointer">${s}</button></td>`}).join('')}<td class="b" style="text-align:center">${fx}</td></tr>`}).join('')}</tbody></table></div></div>`:empty('Nenhum aluno nesta turma ainda.','<button class="btn pri" data-act="colaLista">Adicionar alunos</button>')}`};
+const _Achamada=A.chamada;
+A.chamada=()=>{if(!SUB.cmes)return _Achamada&&_Achamada();const t=$('#cmT');if(t)t.onchange=e=>{SUB.turma=e.target.value;setTurma(SUB.turma);render()}};
+ACT.cModo=b=>{SUB.cmes=!!b.dataset.v;render()};
+ACT.cMes=b=>{const[Y,M]=(SUB.mes||today().slice(0,7)).split('-').map(Number);const dt=new Date(Y,M-1+ +b.dataset.n,1);SUB.mes=dt.getFullYear()+'-'+pad(dt.getMonth()+1);render()};
+const cDoc=(tid,d)=>clone(get('chamadas',tid+'_'+d)||{id:tid+'_'+d,turma:tid,data:d,regs:{},obs:''});
+const cTid=()=>{const ts=turmas();return ts.find(t=>t.id===(SUB.turma||curTurma()))?.id||ts[0].id};
+ACT.cCel=b=>{const tid=cTid(),d=b.dataset.d,a=b.dataset.a;const doc=cDoc(tid,d);doc.regs=doc.regs||{};const cur=doc.regs[a]?.s||'';const nx=STC[(STC.indexOf(cur)+1)%STC.length];
+ if(nx)doc.regs[a]={...(doc.regs[a]||{}),s:nx};else if(doc.regs[a]){delete doc.regs[a].s;if(!Object.keys(doc.regs[a]).length)delete doc.regs[a]}
+ put('chamadas',doc);b.textContent=nx;b.style.background=nx?STCOR[nx]:'transparent';b.style.color=nx?'#fff':'inherit';
+ const tr=b.closest('tr');if(tr)tr.lastElementChild.textContent=[...tr.querySelectorAll('[data-act=cCel]')].filter(x=>x.textContent==='F').length};
+ACT.cDiaP=b=>{const tid=cTid(),d=b.dataset.d;const doc=cDoc(tid,d);doc.regs=doc.regs||{};let n=0;all('alunos').filter(a=>a.turma===tid&&!a.inativo).forEach(a=>{if(!doc.regs[a.id]?.s){doc.regs[a.id]={...(doc.regs[a.id]||{}),s:'P'};n++}});put('chamadas',doc);render();if(n)toast(n+' presença(s) marcada(s) em '+fd(d).slice(0,5))};
