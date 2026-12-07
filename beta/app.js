@@ -25,7 +25,12 @@ const STATUS={P:'Presente',F:'Falta',FJ:'Falta justificada',A:'Atraso'};
 const APP_VERSION='1.5.0',DATA_VERSION=1;
 const BETA=/\/beta\//.test(location.pathname);
 const NOVIDADES=[['1.5.0','Boletim por aluno (matérias × períodos), faltas em números com o limite do ano, exportar e imprimir a evolução e o dossiê completo do aluno de uma vez.'],['1.4.0','Proteção dos seus dados: cópias de segurança automáticas no seu Drive (Configurações › Cópias de segurança) e aviso de novidades.'],['1.3.0','Modo especialista: cor por turma, criar várias turmas de uma vez e duplicar o plano para outras turmas.'],['1.2.0','Cadastro de matérias com cores, vagas de especialista e matérias por escola.']];
-const LSP=k=>(BETA?'beta:':'')+k;
+/* Gavetas por conta: cada conta Google tem a sua própria gaveta neste aparelho (banco e preferências separados).
+   Ao sair, a gaveta fecha; só abre de novo quando aquela conta entra com o Google. */
+const ACCK=new Set(['pc-drive','pc-lic','pc-gemini','pc-turma','pc-tema','pc-visto','pc-lastbk','pc-email']);
+let ACC='';
+const LSP=k=>(BETA?'beta:':'')+(ACC&&(ACCK.has(k)||k.startsWith('pp:'))?'@'+ACC+':':'')+k;
+const nsHash=em=>{let h=2166136261;for(const c of String(em).toLowerCase())h=Math.imul(h^c.charCodeAt(0),16777619)>>>0;return h.toString(36)};
 const LS={get(k,d){k=LSP(k);try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){k=LSP(k);try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},del(k){k=LSP(k);try{localStorage.removeItem(k)}catch(e){}}};
 
 /* ---------- dados (ficam no aparelho e, se conectado, no Google Drive do próprio professor) ---------- */
@@ -52,20 +57,26 @@ function fileOf(t,o){if(YEAR_T.has(t))return'planner-'+(o.ano||anoAtivo())+'.jso
 
 /* armazenamento no aparelho: IndexedDB (com reserva em localStorage) */
 const STORE={db:null,mem:false,
- async open(){try{this.db=await new Promise((ok,no)=>{const r=indexedDB.open(BETA?'planner-professor-beta':'planner-professor',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}catch(e){this.db=null}},
+ async open(){try{if(this.db){try{this.db.close()}catch(e){}this.db=null}this.db=await new Promise((ok,no)=>{const r=indexedDB.open((BETA?'planner-professor-beta':'planner-professor')+(ACC?'@'+ACC:''),1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}catch(e){this.db=null}},
  _get(k){if(!this.db)return Promise.resolve(LS.get('pp:'+k,null));return new Promise(ok=>{try{const q=this.db.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>ok(q.result??null);q.onerror=()=>ok(null)}catch(e){ok(null)}})},
  _set(k,v){if(!this.db){LS.set('pp:'+k,v);return Promise.resolve()}return new Promise(ok=>{try{const tx=this.db.transaction('kv','readwrite');tx.objectStore('kv').put(v,k);tx.oncomplete=()=>ok();tx.onerror=()=>{ok();toast('Não consegui salvar no aparelho (espaço cheio?)')}}catch(e){ok()}})},
- async load(){for(const t of TYPES){const a=await this._get('t:'+t);if(Array.isArray(a))a.forEach(o=>o&&o.id&&S[t].set(o.id,o))}},
- save(t){if(DEMO)return;return this._set('t:'+t,[...S[t].values()])},
+ async load(){if(this.fechado)return;for(const t of TYPES){const a=await this._get('t:'+t);if(Array.isArray(a))a.forEach(o=>o&&o.id&&S[t].set(o.id,o))}},
+ save(t){if(DEMO||this.fechado)return;return this._set('t:'+t,[...S[t].values()])},
  async saveAll(){for(const t of TYPES)await this.save(t)},
  async wipe(){TYPES.forEach(t=>S[t]=new Map());await this.saveAll()}};
+/* nome da gaveta de uma conta: quem já usava o planner antes (dono antigo) fica na gaveta original */
+function gavetaDe(em){em=(em||'').toLowerCase();if(!em)return'';const m=LS.get('pc-contas',{});if(m[em]!=null)return m[em];
+ const legado=(LS.get('pc-owner','')||'').toLowerCase();const ns=(legado===em&&!Object.values(m).includes(''))?'':nsHash(em);m[em]=ns;LS.set('pc-contas',m);return ns}
+async function abrirGaveta(em){STORE.fechado=false;ACC=gavetaDe(em);TYPES.forEach(t=>S[t]=new Map());await STORE.open();await STORE.load();
+ DRV.meta=LS.get('pc-drive',{folder:null,known:{},dirty:[]});DRV.email=em||'';if(em){LS.set('pc-email',em);LS.set('pc-ativa',em)}try{await migrar()}catch(e){}}
+async function fecharGaveta(){LS.set('pc-ativa','');ACC='';TYPES.forEach(t=>S[t]=new Map());DRV.meta={folder:null,known:{},dirty:[]};DRV.email='';try{STORE.db&&STORE.db.close()}catch(e){}STORE.db=null;STORE.fechado=true}
 
 /* ---------- Google Drive do professor (escopo drive.file: o app só enxerga os arquivos que ele mesmo criou) ---------- */
 const CONF=window.PLANNER_CONFIG||{};
 const DRV={tok:null,exp:0,tc:null,state:'off',busy:false,again:false,timer:null,
  meta:LS.get('pc-drive',{folder:null,known:{},dirty:[]}),email:LS.get('pc-email',''),
  mark(name){if(DEMO)return;if(!this.meta.dirty.includes(name)){this.meta.dirty.push(name);this.saveMeta()}if(this.tok){clearTimeout(this.timer);this.timer=setTimeout(()=>this.sync(),2500)}this.ui()},
- saveMeta(){LS.set('pc-drive',this.meta)},
+ saveMeta(){if(STORE.fechado)return;LS.set('pc-drive',this.meta)},
  init(){if(!CONF.googleClientId){this.state=window.claude?'preview':'nocfg';this.ui();return}
   const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.async=true;
   s.onload=()=>{try{this.tc=google.accounts.oauth2.initTokenClient({client_id:CONF.googleClientId,scope:'https://www.googleapis.com/auth/drive.file',callback:r=>this.onToken(r),error_callback:()=>{this.state='off';this.ui()}})}catch(e){this.state='err'}
@@ -78,9 +89,8 @@ const DRV={tok:null,exp:0,tc:null,state:'off',busy:false,again:false,timer:null,
  async onToken(r){if(r.error){this.state='off';this.ui();return}this.tok=r.access_token;this.exp=Date.now()+((+r.expires_in||3600)-90)*1000;
   try{sessionStorage.setItem('pc-tok',JSON.stringify({tok:this.tok,exp:this.exp}))}catch(e){}
   try{const me=await(await this.api('https://www.googleapis.com/drive/v3/about?fields=user')).json();const em=me.user?.emailAddress||'';const owner=LS.get('pc-owner','');
-   if(owner&&em&&owner!==em&&TYPES.some(t=>S[t].size)){modal({title:'Outra conta Google',body:`<p>Este aparelho tem dados do planner de <b>${esc(owner)}</b>. Você entrou como <b>${esc(em)}</b>.</p><p>Para não misturar os dados de duas pessoas, posso limpar este aparelho e carregar os dados de ${esc(em)} do Drive. ${BETA?'Atenção: nesta versão de teste os dados não vão para o Drive — os de '+esc(owner)+' serão apagados deste aparelho.':'Os dados de '+esc(owner)+' continuam guardados no Google Drive dessa conta.'}</p>`,saveTxt:'Limpar aparelho e carregar '+esc(em),
-     save:async()=>{LS.set('pc-welcome',true);await STORE.wipe();this.meta={folder:null,known:{},dirty:[]};this.saveMeta();LS.set('pc-owner',em);this.email=em;LS.set('pc-email',em);render();this.sync()},onCancel:()=>this.disconnect(true)});return}
-   if(em){LS.set('pc-owner',em);this.email=em;LS.set('pc-email',em)}LS.set('pc-welcome',true);await LIC.verificar();render()}catch(e){}
+   if(em&&em.toLowerCase()!==(DRV.email||'').toLowerCase()){await abrirGaveta(em);render()}
+   if(em){if(!LS.get('pc-owner',''))LS.set('pc-owner',em);this.email=em;LS.set('pc-email',em);LS.set('pc-ativa',em)}LS.set('pc-welcome',true);await LIC.verificar();render()}catch(e){}
   this.sync()},
  disconnect(keep){try{if(this.tok&&window.google)google.accounts.oauth2.revoke(this.tok,()=>{})}catch(e){}this.tok=null;this.exp=0;try{sessionStorage.removeItem('pc-tok')}catch(e){}if(!keep){this.email='';LS.del('pc-email')}this.state='off';this.ui()},
  async api(url,opt={}){if(!this.tok||Date.now()>this.exp){this.tok=null;throw{code:401}}const r=await fetch(url,{...opt,headers:{...(opt.headers||{}),Authorization:'Bearer '+this.tok}});
@@ -124,7 +134,7 @@ const DRV={tok:null,exp:0,tc:null,state:'off',busy:false,again:false,timer:null,
   const now=Date.now();TYPES.forEach(t=>{const keep=new Set();(j.dados[t]||[]).forEach(o=>{if(o&&o.id){keep.add(o.id);S[t].set(o.id,Object.assign(clone(o),{upd:now}))}});
    S[t].forEach((o,id)=>{if(!keep.has(id)&&live(o)){const tb={id,_del:true,upd:now};if(o.ano)tb.ano=o.ano;S[t].set(id,tb)}});S[t].forEach(o=>{const n=fileOf(t,o);if(!this.meta.dirty.includes(n))this.meta.dirty.push(n)})});
   this.saveMeta();await STORE.saveAll();await this.sync()},
- ui(){const sb=document.getElementById('sairBtn');if(sb)sb.hidden=DEMO||!(this.tok||this.email||LS.get('pc-owner',''));const pend=this.meta.dirty.length;const m={nocfg:['warn','Salvo só neste aparelho'],preview:['warn','Prévia — salva só neste navegador'],beta:['warn','Versão de teste — dados separados'],off:['warn','Conectar ao Google Drive'],expired:['warn','Reconectar o Google Drive'],sync:['','Sincronizando com o Drive…'],ok:['ok','Salvo no seu Google Drive'],err:['warn','Sem conexão — tentando de novo'],full:['warn','Google Drive cheio — libere espaço']};
+ ui(){const sb=document.getElementById('sairBtn');if(sb)sb.hidden=DEMO||!(this.tok||this.email);const pend=this.meta.dirty.length;const m={nocfg:['warn','Salvo só neste aparelho'],preview:['warn','Prévia — salva só neste navegador'],beta:['warn','Versão de teste — dados separados'],off:['warn','Conectar ao Google Drive'],expired:['warn','Reconectar o Google Drive'],sync:['','Sincronizando com o Drive…'],ok:['ok','Salvo no seu Google Drive'],err:['warn','Sem conexão — tentando de novo'],full:['warn','Google Drive cheio — libere espaço']};
   let[c,t]=m[this.state]||m.off;if(DEMO){c='warn';t='Turma modelo — nada é salvo'}else if(this.state==='ok'&&pend){c='';t='Enviando ao Drive…'}
   const el=$('#sync');if(el){el.className='sync '+c;$('#syncTxt').textContent=t}
   const b=$('#driveBtn');if(b){const need=!DEMO&&['off','expired','err','full'].includes(this.state)&&this.tc;b.hidden=!need;b.lastChild.textContent=this.state==='expired'?' Reconectar Drive':this.state==='err'?' Tentar sincronizar':' Conectar Drive'}}};
@@ -142,7 +152,7 @@ async function migrar(){const meta=cfg('meta'),atual=+meta.dataVersion||1;const 
  if(pend.length&&!DEMO){const snap={};TYPES.forEach(t=>snap[t]=[...S[t].values()]);await STORE._set('snap:v'+atual+':'+Date.now(),snap);
   for(const m of pend){try{m.run()}catch(e){console.error('migração',m.v,e);toast('Uma atualização dos dados falhou; seus dados antigos foram preservados.');return}}}
  if(atual<DATA_VERSION||!meta.dataVersion){const o=Object.assign({},clone(meta),{id:'meta',dataVersion:Math.max(atual,DATA_VERSION),appVersion:APP_VERSION});o._ok=true;put('cfg',o)}}
-async function boot(){render();await STORE.open();await STORE.load();await migrar();READY=true;render();DRV.init();setTimeout(()=>BN.load().catch(()=>{}),1500);
+async function boot(){render();let at=LS.get('pc-ativa',null);if(at==null)at=LS.get('pc-owner','')||'';if(at===''&&CONF.licencaUrl)STORE.fechado=true;ACC=gavetaDe(at);DRV.meta=LS.get('pc-drive',{folder:null,known:{},dirty:[]});DRV.email=LS.get('pc-email','');await STORE.open();await STORE.load();await migrar();READY=true;render();DRV.init();setTimeout(()=>BN.load().catch(()=>{}),1500);
  if('serviceWorker'in navigator&&location.protocol==='https:'&&!window.claude&&!BETA)navigator.serviceWorker.register('sw.js').catch(()=>{})}
 let pendR=false;
 function typing(){const a=document.activeElement;return a&&$('#main').contains(a)&&(a.matches('input,textarea,select,[contenteditable]'))}
@@ -255,16 +265,19 @@ ACT.drive=()=>DRV.connect();
 /* Sair da conta: no computador de outra pessoa, apaga tudo deste navegador (os dados continuam no Drive). */
 ACT.sair=async()=>{if(DEMO){toast('Saia da turma modelo primeiro.');return}
  if(DRV.tok&&DRV.meta.dirty.length){toast('Enviando suas últimas alterações ao Drive…');try{await DRV.sync()}catch(e){}}
- const pend=BETA?0:DRV.meta.dirty.length,em=DRV.email||LS.get('pc-owner','');
+ const pend=BETA?0:DRV.meta.dirty.length,em=DRV.email||'';
  modal({title:'Sair da conta',body:`<p>${em?'Você está usando o planner como <b>'+esc(em)+'</b>.':''} ${BETA?'Versão de teste: aqui os dados ficam só neste aparelho e não vão para o Drive.':'Seus dados continuam guardados no seu Google Drive.'}</p>
   ${pend?`<div class="alert">Há <b>${pend}</b> alteração(ões) que ainda não foram para o Drive (sem internet ou sessão expirada). Se apagar os dados deste aparelho agora, elas se perdem. Reconecte o Drive antes, se puder.</div>`:''}
-  <label class="row" style="gap:10px;align-items:flex-start;margin-top:10px"><input type="checkbox" id="sairApaga" ${pend?'':'checked'} style="width:auto;margin-top:4px"><span><b>Este computador não é meu</b> — apagar meus dados deste aparelho ao sair (recomendado em PC da escola ou de outra pessoa).</span></label>`,
+  <p class="small mut">Ao sair, seus dados ficam trancados na <b>sua gaveta</b> deste aparelho: outra pessoa que usar o planner aqui não vê nada seu, e eles só abrem de novo quando você entrar com o seu Google. O que ainda não foi para o Drive fica guardado e sobe quando você voltar.</p>
+  <label class="row" style="gap:10px;align-items:flex-start;margin-top:10px"><input type="checkbox" id="sairApaga" ${pend?'disabled':''} style="width:auto;margin-top:4px"><span><b>Este computador não é meu</b> — apagar minha gaveta deste aparelho (para PC da escola ou de outra pessoa).${pend?' <i>Indisponível: há alterações que ainda não foram para o Drive.</i>':''}</span></label>`,
   saveTxt:'Sair',save:async md=>{const apaga=md.querySelector('#sairApaga').checked;
    try{google.accounts.id&&google.accounts.id.disableAutoSelect()}catch(e){}
-   DRV.disconnect();LS.del('pc-lic');LS.del('pc-welcome');
-   if(apaga){await STORE.wipe();DRV.meta={folder:null,known:{},dirty:[]};DRV.saveMeta();LS.del('pc-owner');
-    try{Object.keys(localStorage).filter(k=>k.startsWith(LSP('pc-'))).forEach(k=>localStorage.removeItem(k))}catch(e){}}
-   toast(apaga?'Você saiu e os dados foram apagados deste aparelho.':'Você saiu da conta.');setTimeout(()=>location.reload(),600)}})};ACT.voltaAno=()=>{VIEWANO=null;SUB={};render()};
+   DRV.disconnect();LS.del('pc-welcome');
+   if(apaga){await STORE.wipe();const pre=LSP('pc-drive').replace('pc-drive','');try{if(ACC)Object.keys(localStorage).filter(k=>k.startsWith(pre)).forEach(k=>localStorage.removeItem(k));else ACCK.forEach(k=>LS.del(k))}catch(e){}
+    try{if(ACC)indexedDB.deleteDatabase((BETA?'planner-professor-beta':'planner-professor')+'@'+ACC)}catch(e){}
+    const m=LS.get('pc-contas',{});const em2=(em||'').toLowerCase();if(m[em2]==='')LS.del('pc-owner');delete m[em2];LS.set('pc-contas',m)}
+   await fecharGaveta();
+   toast(apaga?'Você saiu e sua gaveta foi apagada deste aparelho.':'Você saiu. Seus dados ficaram trancados na sua gaveta.');setTimeout(()=>location.reload(),600)}})};ACT.voltaAno=()=>{VIEWANO=null;SUB={};render()};
 ACT.menu=()=>{modal({title:'Ir para',body:`<div class="menu">${NAV.filter(n=>n[0]!=='g'&&navOn(n[0])).map(([n,l,i])=>`<button data-go="${n}">${ic(i)}${l}</button>`).join('')}</div>`,onOpen:(md,close)=>md.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g){close();go(g.dataset.go)}})})};
 ACT.quick=()=>{const q=[['chamada','check','Chamada',()=>go('chamada')],['planos','book','Plano de aula',()=>editPlano()],['relatorios','doc','Relatório',()=>go('relatorios',{edit:'novo'})],['anotacoes','note','Anotação',()=>editAnot()],['anotacoes','check','Tarefa',()=>editTarefa()],['agenda','party','Evento',()=>editEvento()],['reunioes','talk','Reunião',()=>go('reunioes',{edit:'novo'})],['alunos','users','Aluno',()=>editAluno()]].filter(x=>navOn(x[0]));
  modal({title:'Criar novo',body:`<div class="menu">${q.map((x,i)=>`<button data-q="${i}">${ic(x[1])}${x[2]}</button>`).join('')}</div>`,onOpen:(md,close)=>md.addEventListener('click',e=>{const i=e.target.closest('[data-q]')?.dataset.q;if(i==null)return;close();q[i][3]()})})};
@@ -439,7 +452,7 @@ ACT.semConta=()=>{if(LIC.ligada())return;LS.set('pc-welcome',true);render()};
 const LIC={
  ligada:()=>!!CONF.licencaUrl,
  get:()=>LS.get('pc-lic',null),
- valida(){const l=this.get();if(!l||!l.ok)return false;const em=(DRV.email||LS.get('pc-owner','')).toLowerCase();if(em&&l.email&&l.email!==em)return false;return Date.now()-(l.t||0)<30*864e5},
+ valida(){const l=this.get();if(!l||!l.ok)return false;const em=(DRV.email||'').toLowerCase();if(em&&l.email&&l.email!==em)return false;return Date.now()-(l.t||0)<30*864e5},
  async chamar(p){if(!DRV.tok)throw{motivo:'login'};const r=await fetch(CONF.licencaUrl,{method:'POST',body:JSON.stringify({...p,tok:DRV.tok})});return r.json()},
  msg:null,
  async verificar(force){if(!this.ligada()||!DRV.tok)return;const l=this.get();if(!force&&l&&l.ok&&this.valida()&&Date.now()-(l.t||0)<3*864e5)return;
