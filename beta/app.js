@@ -44,6 +44,18 @@ const arquivado=()=>+viewAno()<+anoAtivo();
 const futuro=()=>+viewAno()>+anoAtivo();
 const anoEditavel=y=>+y>=+anoAtivo();
 const live=o=>o&&!o._del;
+/* formas de avaliação: numérica ou escalas de conceito (prontas ou criadas pelo professor) */
+const ESCALAS_PAD=[{id:'ps',nome:'PS / S / I',itens:[['PS','Plenamente satisfatório',1],['S','Satisfatório',1],['I','Insatisfatório',0]]},
+ {id:'abc',nome:'A / B / C / D / E',itens:[['A','Excelente',1],['B','Bom',1],['C','Regular',1],['D','Insuficiente',0],['E','Muito insuficiente',0]]},
+ {id:'mb',nome:'MB / B / R / I',itens:[['MB','Muito bom',1],['B','Bom',1],['R','Regular',1],['I','Insuficiente',0]]},
+ {id:'cons',nome:'C / EC / NC (em construção)',itens:[['C','Construído',1],['EC','Em construção',1],['NC','Não construído',0]]},
+ {id:'ating',nome:'Atingiu / Em desenvolvimento',itens:[['AP','Atingiu plenamente',1],['A','Atingiu',1],['AT','Atingiu parcialmente',1],['ED','Em desenvolvimento',0],['NA','Não atingiu',0]]}];
+const escalas=()=>[...ESCALAS_PAD.map(e=>({...e,pad:1})),...(prefs().escalas||[])];
+const ehConc=t=>!!t&&!!t.tipoNota&&t.tipoNota!=='num';
+function escalaDe(t){if(!ehConc(t))return null;if(t.tipoNota==='conceito')return{id:'conceito',nome:'Conceito',itens:['Atingiu plenamente','Atingiu','Atingiu parcialmente','Em desenvolvimento','Não atingiu'].map((s,i)=>[s,'',i<3?1:0])};
+ return escalas().find(e=>'esc:'+e.id===t.tipoNota)||null}
+const conceitosDe=t=>(escalaDe(t)?.itens||[]).map(([v,d,ok])=>({v,l:d?v+' – '+d:v,ok:!!ok}));
+const tipoNotaOpts=()=>[['num','Numérica (ex.: 0 a 10, com média)'],...escalas().map(e=>['esc:'+e.id,'Conceito: '+e.nome]),['conceito','Conceito: Atingiu plenamente… (antigo)']];
 function celNa(g,d,i){const x=g.exc&&g.exc[d+'_'+i];if(x)return x.cancel?null:x;return g.cel[weekday(d)+'_'+i]}
 const all=t=>[...S[t].values()].filter(o=>live(o)&&(!YEAR_T.has(t)||String(o.ano||anoAtivo())===viewAno()));
 const get=(t,id)=>{const o=S[t].get(id);return live(o)?o:undefined};
@@ -193,7 +205,9 @@ function setTurma(id){TURMA=id;if(!DEMO)LS.set('pc-turma',id)}
 const escolas=()=>all('escolas').sort((a,b)=>(a.nome||'').localeCompare(b.nome||'','pt'));
 const escolaDe=t=>get('escolas',t?.escola);
 const turmaNome=(t,comEscola)=>{if(!t)return'';const e=escolaDe(t);return t.nome+(comEscola&&e&&escolas().length>1?' · '+(e.sigla||e.nome):'')};
-const turmas=()=>all('turmas').sort((a,b)=>((escolaDe(a)?.nome||'')+'|'+(a.nome||'')).localeCompare((escolaDe(b)?.nome||'')+'|'+(b.nome||''),'pt',{numeric:true}));
+/* turmas em uso: as arquivadas (ou de escolas fora de uso) saem das telas, mas nada é apagado */
+const turmaEmUso=t=>t&&!t.arquivada&&!escolaDe(t)?.inativa;
+const turmas=()=>all('turmas').filter(turmaEmUso).sort((a,b)=>((escolaDe(a)?.nome||'')+'|'+(a.nome||'')).localeCompare((escolaDe(b)?.nome||'')+'|'+(b.nome||''),'pt',{numeric:true}));
 const alunosDe=tid=>all('alunos').filter(a=>a.turma===tid&&!a.inativo).sort((a,b)=>(a.nome||'').localeCompare(b.nome||'','pt'));
 const REGIMES={bimestral:['1º Bim','2º Bim','3º Bim','4º Bim'],trimestral:['1º Tri','2º Tri','3º Tri'],semestral:['1º Sem','2º Sem'],anual:['Anual']};
 const CAMPOS=['O eu, o outro e o nós','Corpo, gestos e movimentos','Traços, sons, cores e formas','Escuta, fala, pensamento e imaginação','Espaços, tempos, quantidades, relações e transformações'];

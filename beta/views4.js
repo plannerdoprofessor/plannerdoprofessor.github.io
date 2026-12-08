@@ -15,9 +15,9 @@ function freqHtml(a,de,ate,doc){const f=freqAluno(a,de,ate);const av=freqAviso(f
  return`<div class="kpis">${k.map((x,i)=>`<div class="kpi"><b ${i===1||i===4&&f.st!=='ok'?'style="color:var(--red)"':''}>${esc(x[0])}</b><span>${esc(x[1])}</span></div>`).join('')}</div>${av?`<div class="alert ${f.st==='reprov'?'':'amb'}" style="margin-bottom:14px">${ic('alert')}<span>${esc(av)}</span></div>`:''}`}
 
 /* boletim: matérias × períodos, lado a lado */
-function boletimDados(a){const t=get('turmas',a.turma),per=REGIMES[t?.regime||'bimestral'],conc=t?.tipoNota==='conceito',min=+(t?.media||prefs().media||6);
+function boletimDados(a){const t=get('turmas',a.turma),per=REGIMES[t?.regime||'bimestral'],conc=ehConc(t),min=+(t?.media||prefs().media||6);
  const linhas=compsDe(t).map(c=>{const v=get('notas',a.turma+'_'+slug(c))?.v?.[a.id]||{};const ns=per.map((_,i)=>v[i]?.n??'');let media='',sit='';
-  if(!conc){const nn=ns.filter(x=>x!==''&&!isNaN(+x)).map(Number);if(nn.length){let m=nn.reduce((s,x)=>s+x,0)/nn.length;const r=v.rec?.n;if(r!==''&&r!=null&&!isNaN(+r))m=Math.max(m,+r);media=m.toFixed(1);sit=nn.length<per.length?'Em andamento':m>=min?'Aprovado(a)':'Abaixo da média'}}
+  if(!conc){const nn=ns.filter(x=>x!==''&&!isNaN(+x)).map(Number);if(nn.length){let m=nn.reduce((s,x)=>s+x,0)/nn.length;const r=v.rec?.n;if(r!==''&&r!=null&&!isNaN(+r))m=Math.max(m,+r);media=m.toFixed(1);sit=nn.length<per.length?'Em andamento':m>=min?'Aprovado(a)':'Abaixo da média'}}else{const fe=ns.filter(z=>z!=='');if(fe.length){const it=conceitosDe(t).find(q=>q.v===fe[fe.length-1]);sit=fe.length<per.length?'Em andamento':it?(it.ok?'Aprovado(a)':'Abaixo da média'):''}}
   const obs=[...per.map((l,i)=>v[i]?.o?l+': '+v[i].o:''),v.rec?.o?'Recuperação: '+v.rec.o:''].filter(Boolean);return{c,ns,rec:v.rec?.n??'',media,sit,obs}});return{t,per,conc,min,linhas}}
 function boletimHtml(a,doc){const{t,per,conc,min,linhas}=boletimDados(a);const f=freqAluno(a);
  const fmt=x=>x===''?'—':String(x).replace('.',',');const cls=x=>!doc&&!conc&&x!==''&&+x<min?' class="num low"':' class="num n"';

@@ -20,7 +20,7 @@ ACT.voltaAno=ACT.voltaAno||(()=>{VIEWANO=null;SUB={};render()});
 const avancaSerie=t=>{const n=clone(t);if(/^\d+$/.test(String(n.serie||'')))n.serie=String(+n.serie+1);n.nome=(n.nome||'').replace(/(\d{1,2})(\s*[ºª°])/,(m,a,b)=>(+a+1)+b);return n};
 function copiarAno(src,dst,o){const map={},res={turmas:0,alunos:0,grade:false,periodos:false,planos:0};
  const jaDst=t=>rawAno(t,dst);
- if(o.turmas)rawAno('turmas',src).forEach(t=>{const ex=jaDst('turmas').find(x=>x.origem===t.id);if(ex){map[t.id]=ex.id;return}
+ if(o.turmas)rawAno('turmas',src).filter(turmaEmUso).forEach(t=>{const ex=jaDst('turmas').find(x=>x.origem===t.id);if(ex){map[t.id]=ex.id;return}
   let n=clone(t);delete n.id;n.ano=dst;n.origem=t.id;if(o.avancar&&+dst>+src)n=avancaSerie(n);map[t.id]=put('turmas',n).id;res.turmas++});
  if(o.turmas&&o.alunos)rawAno('alunos',src).filter(a=>!a.inativo&&map[a.turma]).forEach(a=>{if(jaDst('alunos').some(x=>x.origem===a.id))return;const n=clone(a);delete n.id;n.ano=dst;n.turma=map[a.turma];n.origem=a.id;put('alunos',n);res.alunos++});
  if(o.grade){const g=get('cfg','grade-'+src)||(src===anoAtivo()?get('cfg','grade'):null);const gd=get('cfg','grade-'+dst);
