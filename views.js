@@ -31,7 +31,7 @@ V.inicio=()=>{const p=prefs(),hj=today(),h=new Date().getHours(),sau=h<12?'Bom d
  // aulas de hoje
  const aulas=g.per.map((pe,i)=>({pe,i,c:celNa(g,hj,i)})).filter(x=>x.c&&(x.c.turma||x.c.comp));
  const aulasH=aulas.length?`<div class="list">${aulas.map(({pe,i,c})=>{if(matCor(c.comp).vaga)return`<div class="li"><span class="b" style="width:52px">${esc(pe.ini)}</span><span class="sp">${matChip(c.comp)}${c.turma?' <span class="small mut">'+esc(turmaNome(get('turmas',c.turma),true))+(c.esp?' com '+esc(c.esp):'')+'</span>':''}<br><span class="small">${c.ativ?'Você: '+esc(c.ativ):'Horário livre para outra atividade'}</span></span><span class="chip gray">Vaga</span></div>`;const pl=all('planos').find(x=>x.data===hj&&x.turma===c.turma&&String(x.slot)===String(i));
-   return`<div class="li click" data-act="${pl?'abrePlano':'planejar'}" data-id="${pl?.id||''}" data-slot="${i}" data-turma="${esc(c.turma)}" data-comp="${esc(c.comp||'')}"><span class="b" style="width:52px">${esc(pe.ini)}</span><span class="sp"><b>${esc(turmaNome(get('turmas',c.turma),true))}</b> ${matChip(c.comp)}<br><span class="small ${pl?'':'mut'}">${pl?esc(pl.titulo||'Plano pronto'):'Sem plano — toque para planejar'}</span></span>${modOn('chamada')?`<button class="btn sm" data-act="goChamada" data-turma="${esc(c.turma)}" title="Fazer a chamada desta turma">${ic('check')}</button>`:''}${pl?'<span class="chip grn">Planejado</span>':'<span class="chip amb">Planejar</span>'}</div>`}).join('')}</div>`
+   return`<div class="li click" data-act="${pl?'abrePlano':'planejar'}" data-id="${pl?.id||''}" data-slot="${i}" data-turma="${esc(c.turma)}" data-comp="${esc(c.comp||'')}"><span class="b" style="width:52px">${esc(pe.ini)}</span><span class="sp"><b>${esc(turmaNome(get('turmas',c.turma),true))}</b> ${matChip(c.comp)}<br><span class="small ${pl?'':'mut'}">${pl?esc(pl.titulo||'Plano pronto'):'Sem plano — toque para planejar'}</span></span>${modOn('chamada')?`<button class="btn sm" data-act="goChamada" data-turma="${esc(c.turma)}" data-slot="${i}" title="Fazer a chamada desta turma">${ic('check')}</button>`:''}${pl?'<span class="chip grn">Planejado</span>':'<span class="chip amb">Planejar</span>'}</div>`}).join('')}</div>`
   :`<p class="mut">${wd===0||wd===6?'Hoje não há aulas na sua grade. Bom descanso!':'Nenhuma aula na grade para hoje.'} <a href="#grade">Montar grade</a></p>`;
  const chamH=ts.map(t=>{const c=get('chamadas',t.id+'_'+hj),n=alunosDe(t.id).length,f=c?Object.values(c.regs||{}).filter(r=>r.s).length:0;
   return`<div class="li click" data-act="goChamada" data-turma="${t.id}"><span class="sp b">${esc(turmaNome(t,true))}</span>${f?`<span class="chip grn">${f}/${n} registrados</span>`:'<span class="chip amb">Pendente</span>'}</div>`}).join('');
@@ -49,7 +49,7 @@ V.inicio=()=>{const p=prefs(),hj=today(),h=new Date().getHours(),sau=h<12?'Bom d
   ${!modOn('anotacoes')?'':`<div class="card"><h3>${ic('note')}Tarefas<span class="sp"></span><button class="btn sm soft" data-act="novaTarefa">${ic('plus')}</button></h3>${tarefas.length?tarefas.map(t=>`<label class="task"><input type="checkbox" data-act="feito" data-id="${t.id}"><span class="sp">${esc(t.titulo)}</span>${t.prazo?`<span class="chip ${t.prazo<hj?'red':'gray'}">${esc(fd(t.prazo).slice(0,5))}</span>`:''}</label>`).join(''):'<p class="mut">Tudo em dia!</p>'}</div>`}
   ${aniv.length?`<div class="card"><h3>${ic('party')}Aniversários de ${MESES[+mes-1]}</h3><div class="list">${aniv.map(a=>`<div class="li click" data-act="abreAluno" data-id="${a.id}">${avatar(a)}<span class="sp">${esc(a.nome)}</span><span class="chip ${a.nasc.slice(5)===hj.slice(5)?'grn':'gray'}">${esc(a.nasc.slice(8))}/${mes}</span></div>`).join('')}</div></div>`:''}
  </div></div>`;return html};
-ACT.goChamada=b=>go('chamada',{turma:b.dataset.turma||''});ACT.novoPlano=()=>editPlano();ACT.novoRel=()=>go('relatorios',{edit:'novo'});ACT.novaAnot=()=>editAnot();ACT.novaTarefa=()=>editTarefa();
+ACT.goChamada=b=>{go('chamada',{turma:b.dataset.turma||''});if(b.dataset.slot!=null&&b.dataset.slot!==''){SUB.aula=b.dataset.slot;SUB.data=today();render()}};ACT.novoPlano=()=>editPlano();ACT.novoRel=()=>go('relatorios',{edit:'novo'});ACT.novaAnot=()=>editAnot();ACT.novaTarefa=()=>editTarefa();
 ACT.goConfig=()=>go('config');ACT.novaTurma=()=>editTurma();ACT.abreAluno=b=>go('alunos',{aluno:b.dataset.id});ACT.abrePlano=b=>editPlano(b.dataset.id);
 ACT.planejar=b=>editPlano(null,{data:today(),turma:b.dataset.turma,slot:b.dataset.slot,comp:b.dataset.comp});
 ACT.openIt=b=>openItem({k:b.dataset.k,id:b.dataset.id});
@@ -93,10 +93,10 @@ const ckRow=(c,i)=>`<div class="task"><input type="checkbox" ${c.ok?'checked':''
 
 /* ---------------- CHAMADA ---------------- */
 V.chamada=()=>{const ts=turmas();if(!ts.length)return empty('Crie uma turma e adicione alunos para fazer a chamada.','<button class="btn pri" data-act="novaTurma">Criar turma</button>');
- const tid=SUB.turma||curTurma();if(SUB.turma)setTurma(tid);const d=SUB.data||today();const doc=get('chamadas',tid+'_'+d)||{regs:{}};const als=alunosDe(tid);
+ const tid=SUB.turma||curTurma();if(SUB.turma)setTurma(tid);const d=SUB.data||today();const _sl=chSlotAtual(tid,d);const doc=get('chamadas',chKey(tid,d,_sl))||{regs:{}};const als=alunosDe(tid);
  const cnt={P:0,F:0,FJ:0,A:0};als.forEach(a=>{const s=doc.regs?.[a.id]?.s;if(s)cnt[s]++});
  return`<div class="toolbar">${F('Turma',sel('t',turmaOpts(),tid,'id="chT"'))}<div class="row" style="align-items:end"><button class="iconbtn" data-act="chDia" data-n="-1" aria-label="Dia anterior">${ic('left')}</button>${F('Data',inp('d',d,'date','id="chD"'))}<button class="iconbtn" data-act="chDia" data-n="1" aria-label="Próximo dia">${ic('right')}</button></div>
-  <span class="sp"></span><button class="btn soft" data-act="todosP">${ic('check')}Todos presentes</button></div>
+  <span class="sp"></span><button class="btn soft" data-act="todosP">${ic('check')}Todos presentes</button></div>${chAulasBar(tid,d,_sl)}
  <div class="kpis" id="chK"><div class="kpi"><b>${cnt.P+cnt.A}</b><span>presentes${cnt.A?` (${cnt.A} atraso)`:''}</span></div><div class="kpi"><b style="color:var(--red)">${cnt.F+cnt.FJ}</b><span>faltas${cnt.FJ?` (${cnt.FJ} justif.)`:''}</span></div><div class="kpi"><b>${als.length-cnt.P-cnt.F-cnt.FJ-cnt.A}</b><span>sem registro</span></div></div>
  ${als.length?`<div class="card" style="padding:0">${als.map(a=>{const r=doc.regs?.[a.id]||{};const al=[a.alergias,a.restricoes].filter(Boolean).join(' · ');
   return`<div class="att" data-a="${a.id}"><div class="nm">${avatar(a)}<span><span class="click" data-act="abreAluno" data-id="${a.id}" style="cursor:pointer">${esc(a.nome)}</span>${al?`<br><span class="chip red alergy" title="${esc(al)}">${ic('alert')}${esc(al.length>28?al.slice(0,28)+'…':al)}</span>`:''}${a.pei?' <span class="chip amb">PEI</span>':''}</span></div>
@@ -107,16 +107,16 @@ V.chamada=()=>{const ts=turmas();if(!ts.length)return empty('Crie uma turma e ad
   <p class="mut small">Salva sozinho a cada toque. P = presente · F = falta · FJ = falta justificada · A = atraso.</p>`
  :empty('Esta turma ainda não tem alunos.','<button class="btn pri" data-act="novoAluno">Adicionar alunos</button>')}`};
 A.chamada=()=>{const tid=$('#chT')?.value,d=$('#chD')?.value;if(!tid)return;
- $('#chT').onchange=e=>{SUB.turma=e.target.value;setTurma(SUB.turma);render()};$('#chD').onchange=e=>{SUB.data=e.target.value;render()};
- const docOf=()=>{const k=tid+'_'+d;return get('chamadas',k)||{id:k,turma:tid,data:d,regs:{},obs:''}};
+ $('#chT').onchange=e=>{SUB.turma=e.target.value;setTurma(SUB.turma);render()};$('#chD').onchange=e=>{SUB.data=e.target.value;SUB.aula=null;render()};
+ const _sl=chSlotAtual(tid,d);const docOf=()=>{const k=chKey(tid,d,_sl);return get('chamadas',k)||Object.assign({id:k,turma:tid,data:d,regs:{},obs:''},_sl!=null?{slot:_sl,comp:chCompDe(tid,d,_sl)}:{})};
  const set=(aid,f,v)=>{const doc=docOf();doc.regs[aid]=Object.assign({},doc.regs[aid],{[f]:v});if(f==='h'&&!doc.regs[aid].s)doc.regs[aid].s='P';put('chamadas',doc);return doc.regs[aid]};
  const kp=()=>{const doc=docOf(),c={P:0,F:0,FJ:0,A:0},n=alunosDe(tid).length;Object.values(doc.regs).forEach(r=>{if(r.s)c[r.s]++});const k=$$('#chK .kpi b');if(k.length){k[0].textContent=c.P+c.A;k[1].textContent=c.F+c.FJ;k[2].textContent=n-c.P-c.F-c.FJ-c.A}};
  $('#main').onclick=e=>{const row=e.target.closest('.att');if(!row)return;const aid=row.dataset.a;const st=e.target.closest('[data-st]'),h=e.target.closest('[data-h]');
   if(st){const cur=docOf().regs[aid]?.s;const r=set(aid,'s',cur===st.dataset.st?'':st.dataset.st);$$('[data-st]',row).forEach(b=>b.classList.toggle('on',b.dataset.st===r.s));kp()}
   if(h){const v=+h.dataset.h,cur=docOf().regs[aid]?.h;const r=set(aid,'h',cur===v?0:v);$$('[data-h]',row).forEach(b=>b.classList.toggle('on',+b.dataset.h===r.h));$$('[data-st]',row).forEach(b=>b.classList.toggle('on',b.dataset.st===r.s));kp()}};
  $('#main').oninput=e=>{if(e.target.matches('[data-o]'))set(e.target.closest('.att').dataset.a,'o',e.target.value);if(e.target.id==='chObs'){const doc=docOf();doc.obs=e.target.value;put('chamadas',doc)}}};
-ACT.chDia=b=>{SUB.data=addDays(SUB.data||today(),+b.dataset.n);SUB.turma=$('#chT').value;render()};
-ACT.todosP=()=>{const tid=$('#chT').value,d=$('#chD').value,k=tid+'_'+d;const doc=get('chamadas',k)||{id:k,turma:tid,data:d,regs:{},obs:''};alunosDe(tid).forEach(a=>{doc.regs[a.id]=Object.assign({},doc.regs[a.id]);if(!doc.regs[a.id].s)doc.regs[a.id].s='P'});put('chamadas',doc,{now:1});SUB.turma=tid;SUB.data=d;render();toast('Presença marcada para todos sem registro')};
+ACT.chDia=b=>{SUB.data=addDays(SUB.data||today(),+b.dataset.n);SUB.aula=null;SUB.turma=$('#chT').value;render()};
+ACT.todosP=()=>{const tid=$('#chT').value,d=$('#chD').value,_sl=chSlotAtual(tid,d),k=chKey(tid,d,_sl);const doc=get('chamadas',k)||Object.assign({id:k,turma:tid,data:d,regs:{},obs:''},_sl!=null?{slot:_sl,comp:chCompDe(tid,d,_sl)}:{});alunosDe(tid).forEach(a=>{doc.regs[a.id]=Object.assign({},doc.regs[a.id]);if(!doc.regs[a.id].s)doc.regs[a.id].s='P'});put('chamadas',doc,{now:1});SUB.turma=tid;SUB.data=d;render();toast('Presença marcada para todos sem registro')};
 
 /* ---------------- PLANOS ---------------- */
 const PSTAT={planejado:['Planejado','gray'],realizado:['Realizado','grn'],replanejar:['Replanejar','amb']};
