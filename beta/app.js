@@ -22,9 +22,9 @@ const avColor=s=>AVC[[...String(s)].reduce((a,c)=>a+c.charCodeAt(0),0)%AVC.lengt
 function avatar(a,cls=''){return a?.foto?`<img class="av ${cls}" src="${esc(a.foto)}" alt="">`:`<span class="av ${cls}" style="background:${avColor(a?.nome||'')}">${esc(ini(a?.nome))}</span>`}
 const EMO=[null,{e:'😢',t:'Muito difícil'},{e:'😟',t:'Difícil'},{e:'😐',t:'Regular'},{e:'🙂',t:'Bom'},{e:'😄',t:'Ótimo'}];
 const STATUS={P:'Presente',F:'Falta',FJ:'Falta justificada',A:'Atraso'};
-const APP_VERSION='1.5.0',DATA_VERSION=1;
+const APP_VERSION='1.6.0',DATA_VERSION=1;
 const BETA=/\/beta\//.test(location.pathname);
-const NOVIDADES=[['1.5.0','Boletim por aluno (matérias × períodos), faltas em números com o limite do ano, exportar e imprimir a evolução e o dossiê completo do aluno de uma vez.'],['1.4.0','Proteção dos seus dados: cópias de segurança automáticas no seu Drive (Configurações › Cópias de segurança) e aviso de novidades.'],['1.3.0','Modo especialista: cor por turma, criar várias turmas de uma vez e duplicar o plano para outras turmas.'],['1.2.0','Cadastro de matérias com cores, vagas de especialista e matérias por escola.']];
+const NOVIDADES=[['1.6.0','Ano letivo sempre visível no topo, preparar o próximo ano copiando de qualquer ano, vitrine de planos para reaproveitar e compartilhar, trocas de aula por data, chamada do mês, lista de alunos inteligente, pincel na grade, notas por conceito (PS/S/I e outras), turmas em uso, botão Sair e Ajuda e glossário.'],['1.5.0','Boletim por aluno (matérias × períodos), faltas em números com o limite do ano, exportar e imprimir a evolução e o dossiê completo do aluno de uma vez.'],['1.4.0','Proteção dos seus dados: cópias de segurança automáticas no seu Drive (Configurações › Cópias de segurança) e aviso de novidades.'],['1.3.0','Modo especialista: cor por turma, criar várias turmas de uma vez e duplicar o plano para outras turmas.'],['1.2.0','Cadastro de matérias com cores, vagas de especialista e matérias por escola.']];
 /* Gavetas por conta: cada conta Google tem a sua própria gaveta neste aparelho (banco e preferências separados).
    Ao sair, a gaveta fecha; só abre de novo quando aquela conta entra com o Google. */
 const ACCK=new Set(['pc-drive','pc-lic','pc-gemini','pc-turma','pc-tema','pc-visto','pc-lastbk','pc-email']);
@@ -56,6 +56,13 @@ function escalaDe(t){if(!ehConc(t))return null;if(t.tipoNota==='conceito')return
  return escalas().find(e=>'esc:'+e.id===t.tipoNota)||null}
 const conceitosDe=t=>(escalaDe(t)?.itens||[]).map(([v,d,ok])=>({v,l:d?v+' – '+d:v,ok:!!ok}));
 const tipoNotaOpts=()=>[['num','Numérica (ex.: 0 a 10, com média)'],...escalas().map(e=>['esc:'+e.id,'Conceito: '+e.nome]),['conceito','Conceito: Atingiu plenamente… (antigo)']];
+/* chamada: uma por dia ou por aula (cada matéria) — definido na escola, com ajuste por turma */
+const chamadaModo=t=>(t&&(t.chamada&&t.chamada!=='escola'?t.chamada:escolaDe(t)?.chamada))||'dia';
+function aulasDoDia(tid,d){const g=grade(),out=[];g.per.forEach((pe,i)=>{const c=celNa(g,d,i);if(c&&c.turma===tid&&c.comp&&!matCor(c.comp).vaga)out.push({slot:String(i),comp:c.comp,ini:pe.ini})});return out}
+function chKey(tid,d,slot){return slot!=null&&slot!==''?tid+'_'+d+'_'+slot:tid+'_'+d}
+function chSlotAtual(tid,d){const t=get('turmas',tid);if(chamadaModo(t)!=='aula')return null;const au=aulasDoDia(tid,d);
+ if(SUB.aula&&(au.some(x=>x.slot===SUB.aula)||String(SUB.aula).startsWith('m-')))return SUB.aula;if(!au.length)return SUB.aula||null;
+ if(d===today()){const h=new Date(),hm=pad(h.getHours())+':'+pad(h.getMinutes());const cur=[...au].reverse().find(x=>x.ini<=hm);if(cur)return cur.slot}return au[0].slot}
 function celNa(g,d,i){const x=g.exc&&g.exc[d+'_'+i];if(x)return x.cancel?null:x;return g.cel[weekday(d)+'_'+i]}
 const all=t=>[...S[t].values()].filter(o=>live(o)&&(!YEAR_T.has(t)||String(o.ano||anoAtivo())===viewAno()));
 const get=(t,id)=>{const o=S[t].get(id);return live(o)?o:undefined};

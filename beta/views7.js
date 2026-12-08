@@ -76,6 +76,7 @@ const AJUDA=[
  ['Grade','Matérias e cores','Grade › "Matérias e cores": crie matérias próprias (inclusive só de uma escola), com cor de fundo e de letra. Renomear uma matéria atualiza grade, turmas e planos.'],
  ['Grade','Troca ou cancelamento numa data','Planos › Semana › botão ⇄ na aula: troque só naquela data (ex.: dobradinha de Matemática), repita por algumas semanas ou cancele (feriado, passeio). A lista fica em Grade › "Trocas programadas".'],
  ['Grade','A escola mudou o horário','Grade › "Refazer horários". As aulas pintadas ficam nas mesmas posições; planos já feitos não são apagados.'],
+ ['Chamada','Uma por dia ou por aula','Cada escola decide: em Configurações › Escolas › "Chamada nesta escola" escolha "Uma chamada por dia" ou "Por aula (cada matéria)". Dá para ajustar uma turma específica em Alunos › ⚙ Turma › Chamada. Por aula: escolha a aula no topo da chamada, use "Copiar presença da aula anterior" e veja as faltas por matéria no boletim.'],
  ['Chamada','Chamada do dia','Chamada › escolha turma e data. P, F, FJ (falta justificada), A (atraso), carinha de como foi o dia (1 a 5) e observação. Salva sozinha.'],
  ['Chamada','Chamada do mês (lançamento rápido)','Chamada › "Mês inteiro": tabela alunos × dias. Toque para alternar P/F/FJ/A; toque no dia para marcar todos presentes. Ótimo para passar o caderno de papel.'],
  ['Chamada','Faltas e risco de reprovação','Aluno › Diário/Frequência e Evolução: faltas em número, % de presença, limite do ano e aviso de risco (não vale para PCD).'],
@@ -103,3 +104,20 @@ V.ajuda=()=>{const q=nk(SUB.aq||'');const ls=AJUDA.filter(([g,t,d])=>!q||nk(g+' 
  <p class="mut small">Tudo o que dá para configurar, ligar ou desligar — e onde fica.</p>
  ${grupos.length?grupos.map(g=>`<div class="card" style="margin-bottom:14px"><h3 style="margin-top:0">${esc(g)}</h3><div class="list">${ls.filter(x=>x[0]===g).map(([,t,d])=>`<div class="li" style="display:block"><b>${esc(t)}</b><br><span class="small">${esc(d)}</span></div>`).join('')}</div></div>`).join(''):empty('Nada encontrado. Tente outra palavra.','')}`};
 A.ajuda=()=>{const q=$('#ajQ');if(!q)return;let t;q.oninput=()=>{clearTimeout(t);t=setTimeout(()=>{SUB.aq=q.value;render();const n=$('#ajQ');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length)}},250)}};
+
+/* ---------- Chamada por aula (escolas que fazem uma chamada para cada matéria) ---------- */
+function chCompDe(tid,d,slot){if(slot==null)return'';if(String(slot).startsWith('m-'))return(compsDe(get('turmas',tid))||[]).find(c=>'m-'+slug(c)===slot)||'';const g=grade(),c=celNa(g,d,+slot);return c?.comp||''}
+function chAulasBar(tid,d,sl){const t=get('turmas',tid);if(chamadaModo(t)!=='aula')return'';const au=aulasDoDia(tid,d);
+ const feito=s=>{const dc=get('chamadas',chKey(tid,d,s));return dc&&Object.values(dc.regs||{}).some(r=>r.s)};
+ const extra=(compsDe(t)||[]).filter(c=>!au.some(x=>nk(x.comp)===nk(c)));
+ return`<div class="card" style="margin:0 0 12px;padding:10px 14px"><div class="row" style="flex-wrap:wrap;gap:6px"><span class="small b mut">Chamada por aula:</span>
+  ${au.map(x=>{const mc=slotCor({turma:tid,comp:x.comp});const on=String(sl)===x.slot;return`<button class="btn sm" data-act="chAula" data-s="${x.slot}" style="background:${mc.bg};color:${mc.fg};border:3px solid ${on?'var(--ink,#1d2327)':'transparent'}">${esc(x.ini)} · ${esc(x.comp)}${feito(x.slot)?' ✓':''}</button>`}).join('')||'<span class="small mut">Sem aulas desta turma na grade neste dia.</span>'}
+  ${extra.length?`<select data-act-sel="chAulaM" class="sm" style="max-width:220px"><option value="">+ outra matéria…</option>${extra.map(c=>`<option value="m-${slug(c)}" ${sl==='m-'+slug(c)?'selected':''}>${esc(c)}</option>`).join('')}</select>`:''}
+  <span class="sp"></span>${au.length>1&&sl!=null&&au.findIndex(x=>x.slot===String(sl))>0?'<button class="btn sm soft" data-act="chCopiaAnt">Copiar presença da aula anterior</button>':''}</div>
+  <p class="small mut" style="margin:6px 0 0">Cada aula tem a sua chamada — as faltas contam por aula e aparecem por matéria no boletim. ${sl!=null?'Você está na aula de <b>'+esc(chCompDe(tid,d,sl))+'</b>.':''}</p></div>`}
+ACT.chAula=b=>{SUB.aula=b.dataset.s;SUB.turma=$('#chT')?.value||SUB.turma;SUB.data=$('#chD')?.value||SUB.data;render()};
+document.addEventListener('change',e=>{const s=e.target.closest('[data-act-sel=chAulaM]');if(s&&s.value){SUB.aula=s.value;SUB.turma=$('#chT')?.value||SUB.turma;SUB.data=$('#chD')?.value||SUB.data;render()}});
+ACT.chCopiaAnt=()=>{const tid=$('#chT').value,d=$('#chD').value,sl=chSlotAtual(tid,d);const au=aulasDoDia(tid,d);const i=au.findIndex(x=>x.slot===String(sl));if(i<1)return;
+ const ant=get('chamadas',chKey(tid,d,au[i-1].slot));if(!ant){toast('A aula anterior ainda não tem chamada.');return}
+ const k=chKey(tid,d,sl);const doc=clone(get('chamadas',k)||{id:k,turma:tid,data:d,regs:{},obs:'',slot:sl,comp:chCompDe(tid,d,sl)});let n=0;
+ Object.entries(ant.regs||{}).forEach(([aid,r])=>{if(r.s&&!doc.regs[aid]?.s){doc.regs[aid]={...(doc.regs[aid]||{}),s:r.s};n++}});put('chamadas',doc,{now:1});SUB.turma=tid;SUB.data=d;render();toast(n+' presença(s) copiada(s) da aula de '+au[i-1].comp)};

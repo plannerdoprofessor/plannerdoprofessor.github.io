@@ -4,7 +4,7 @@
 /* ---------------- ESCOLAS ---------------- */
 function editEscola(id,after){const e=id?get('escolas',id):{horario:[]};if(!e)return;
  modal({title:id?'Escola':'Nova escola',del:id?()=>{if(all('turmas').some(t=>t.escola===id)){toast('Há turmas nesta escola. Mude-as de escola antes.');return}del('escolas',id);render()}:null,
-  body:`<div class="fg">${F('Nome da escola',inp('nome',e.nome,'text','placeholder="Ex.: EMEF Monteiro Lobato"'),'full')}${F('Nome curto (aparece nas turmas)',inp('sigla',e.sigla,'text','placeholder="Ex.: Monteiro Lobato"'))}${F('Rede',sel('rede',['','Municipal','Estadual','Particular','Federal'],e.rede))}
+  body:`<div class="fg">${F('Nome da escola',inp('nome',e.nome,'text','placeholder="Ex.: EMEF Monteiro Lobato"'),'full')}${F('Nome curto (aparece nas turmas)',inp('sigla',e.sigla,'text','placeholder="Ex.: Monteiro Lobato"'))}${F('Rede',sel('rede',['','Municipal','Estadual','Particular','Federal'],e.rede))}${F('Chamada nesta escola',sel('chamada',[['dia','Uma chamada por dia'],['aula','Por aula (cada matéria)']],e.chamada||'dia'))}
   ${F('Coordenação / contato',inp('contato',e.contato))}${F('Telefone',inp('tel',e.tel,'tel'))}${F('Endereço',inp('end',e.end),'full')}${F('Observações',ta('obs',e.obs),'full')}</div>`,
   save:md=>{const f=form(md);if(!f.nome){toast('Informe o nome da escola');return false}const o=put('escolas',Object.assign(e,f));toast('Escola salva');after?after(o):render()}})}
 ACT.novaEscola=()=>editEscola();ACT.edEscola=b=>editEscola(b.dataset.id);
