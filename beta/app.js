@@ -231,7 +231,7 @@ function render(){applyTheme();VIEW=(location.hash.slice(1)||'inicio');if(!V[VIE
   const bot=[['inicio','Início','home'],['chamada','Chamada','check'],['planos','Planos','book'],['alunos','Alunos','users'],['relatorios','Relatórios','doc'],['agenda','Agenda','cal']].filter(b=>navOn(b[0])).slice(0,4);
   $('#bottom').innerHTML=bot.map(([n,l,i])=>`<a href="#${n}" class="${VIEW===n?'on':''}">${ic(i)}${l}</a>`).join('')+`<button data-act="menu">${ic('more')}Mais</button>`;
   $('#bottom').style.gridTemplateColumns=`repeat(${bot.length+1},1fr)`;
-  const item=NAV.find(n=>n[0]===VIEW);$('#ttl').textContent=item?item[1]:'';topBanner();DRV.ui();
+  const item=NAV.find(n=>n[0]===VIEW);$('#ttl').textContent=item?item[1]:'';topBanner();DRV.ui();try{window.anoChipUpd&&anoChipUpd()}catch(e){}
   const mn=$('#main');mn.onclick=mn.oninput=mn.onchange=null;
   if(!READY){mn.innerHTML='<div class="loading"><svg class="owl big bob"><use href="#owl"/></svg><p>Abrindo seu planner…</p></div>';return}
   const gate=!DEMO&&LIC.ligada()&&!LIC.valida();document.body.classList.toggle('gated',gate);if(gate!==TEMA_NEUTRO)applyTheme(gate);if(gate){mn.innerHTML=LIC.tela();LIC.wire();return}
