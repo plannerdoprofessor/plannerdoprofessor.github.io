@@ -17,6 +17,8 @@ function lerLista(linhas){
  let map=null;const h=rows[0];
  if(h.some(c=>HEAD_RX.nome.test(c))&&!h.some(c=>DATA_RX.test(c))){map={};h.forEach((c,i)=>{const cc=c.replace(/[:\s]+$/,'');for(const[k,rx]of ROT)if(map[k]==null&&(rx.test(cc)||(k!=='nasc'&&HEAD_RX[k]&&HEAD_RX[k].test(cc)))){map[k]=i;break}if(map.nasc==null&&HEAD_RX.nasc.test(cc)&&!Object.values(map).includes(i))map.nasc=i});rows=rows.slice(1)}
  if(!map&&rows.every(r=>r.length===1)&&rows.filter(r=>r[0].split(',').length>1).length>rows.length*.7)rows=rows.map(r=>r[0].split(',').map(c=>c.trim()));
+ /* linha solta separada por vírgulas (ex.: "mat:2026006, gabriela costa, 04/12/2014, resp: marcos") */
+ if(!map)rows=rows.map(r=>r.length===1&&r[0].includes(',')&&r[0].split(',').some(c=>DATA_RX.test(c)||/\d{4,}/.test(c)||/^\s*[a-zà-ú.º°]{1,22}\s*[:=]/i.test(c))?r[0].split(',').map(c=>c.trim()).filter(Boolean):r);
  const out=[],vistos=new Set();
  rows.forEach(r=>{const o={nome:'',nasc:'',resp:'',tel:'',mail:'',mat:''};
   const poe=(k,v)=>{v=(v||'').trim();if(!v||o[k])return;
