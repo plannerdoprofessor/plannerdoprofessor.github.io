@@ -91,6 +91,7 @@ const AJUDA=[
  ['Notas','Boletim','Aluno › Notas › Exportar, ou Notas › "Boletins (PDF/Word)" para a turma toda.'],
  ['Relatórios','Relatórios do aluno','Relatórios › novo: escolha o tipo (rotina, fato específico, parecer descritivo, bimestral, semestral, conclusão do ano…). Editor com formatação, corretor, ditado por voz, modelos e "Montar rascunho" com os dados do período. Sem limite de tamanho.'],
  ['Relatórios','Exportar e imprimir','Em todas as telas com o botão Exportar: imprimir, PDF, Word ou copiar.'],
+ ['Planos','Exportar planos para a coordenação','Planos › "Exportar planos": escolha a semana aberta, a próxima, o mês ou datas, a turma e a matéria, e o formato (detalhado ou resumo em tabela). Sai em PDF, Word, impresso ou texto. Um plano só: abra o plano › Exportar.'],
  ['Relatórios','IA (Gemini) — opcional','Configurações › Ferramentas de escrita: cole a sua chave gratuita do Gemini para revisar e melhorar textos. A chave fica só no seu aparelho. Tudo funciona sem IA.'],
  ['Outros','Agenda e eventos','Agenda: eventos da escola (festa junina, dia da família), com checklist.'],
  ['Outros','Reuniões','Reuniões: pedagógicas e de pais (individual ou da turma), com presença e ata para exportar.'],
@@ -121,3 +122,36 @@ ACT.chCopiaAnt=()=>{const tid=$('#chT').value,d=$('#chD').value,sl=chSlotAtual(t
  const ant=get('chamadas',chKey(tid,d,au[i-1].slot));if(!ant){toast('A aula anterior ainda não tem chamada.');return}
  const k=chKey(tid,d,sl);const doc=clone(get('chamadas',k)||{id:k,turma:tid,data:d,regs:{},obs:'',slot:sl,comp:chCompDe(tid,d,sl)});let n=0;
  Object.entries(ant.regs||{}).forEach(([aid,r])=>{if(r.s&&!doc.regs[aid]?.s){doc.regs[aid]={...(doc.regs[aid]||{}),s:r.s};n++}});put('chamadas',doc,{now:1});SUB.turma=tid;SUB.data=d;render();toast(n+' presença(s) copiada(s) da aula de '+au[i-1].comp)};
+
+/* ---------- Exportar vários planos de aula (para a coordenação) ---------- */
+ACT.expPlanos=()=>{const sem=SUB.sem||mondayOf(today());const ts=turmas();const comps=[...new Set(all('planos').map(p=>p.comp).filter(Boolean))].sort();
+ modal({title:'Exportar planos de aula',body:`<p class="mut" style="margin-top:0">Monte um documento com os planos para entregar à coordenação — em PDF, Word, impresso ou texto.</p>
+ <div class="fg">${F('Período',sel('per',[['sem','Semana que está aberta ('+fd(sem).slice(0,5)+' a '+fd(addDays(sem,6)).slice(0,5)+')'],['prox','Próxima semana'],['mes','Mês desta semana'],['int','Escolher as datas']],'sem'))}
+ ${F('Turma',sel('tur',[['','Todas as turmas'],...ts.map(t=>[t.id,turmaNome(t,true)])],SUB.tf||''))}
+ <span id="epInt" hidden style="display:contents">${F('De',inp('de',sem,'date'))}${F('Até',inp('ate',addDays(sem,6),'date'))}</span>
+ ${F('Matéria',sel('comp',[['','Todas'],...comps.map(c=>[c,c])],''))}
+ ${F('Formato',sel('fmt',[['grade','Semana em grade (folha deitada, igual à tela)'],['det','Detalhado — um plano completo por aula'],['res','Resumo — lista em tabela (tema, BNCC, objetivo)']],'grade'))}</div>
+ <label class="chk" style="margin-top:8px"><input type="checkbox" name="refl"> Incluir status e reflexão pós-aula</label>
+ <label class="chk"><input type="checkbox" name="quebra" checked> Cada dia começa numa página nova (formato detalhado)</label>
+ <p class="small mut" id="epN"></p>`,saveTxt:'Continuar',
+ onOpen:md=>{const up=()=>{const f=form(md);md.querySelector('#epInt').hidden=f.per!=='int';md.querySelector('#epInt').style.display=f.per==='int'?'contents':'none';const ps=selPlanos(f,sem);md.querySelector('#epN').textContent=ps.length?ps.length+' plano(s) neste filtro.':'Nenhum plano neste filtro.'};md.oninput=md.onchange=up;up()},
+ save:md=>{const f=form(md);const ps=selPlanos(f,sem);if(!ps.length){toast('Nenhum plano neste período/filtro.');return false}
+  const[de,ate]=perPlanos(f,sem);const t=f.tur?get('turmas',f.tur):null;const meta=[['Período',fd(de)+' a '+fd(ate)],['Turma',t?turmaNome(t,true):'Todas'],['Matéria',f.comp||'Todas'],['Professor(a)',prefs().nome||DRV.email||'']];meta._escola=t?escolaDe(t)?.nome||'':'';meta._paisagem=f.fmt==='grade';
+  setTimeout(()=>exportMenu('Planos de aula — '+fd(de).slice(0,5)+' a '+fd(ate).slice(0,5),meta,()=>planosDoc(ps,f)),50)}})};
+function perPlanos(f,sem){if(f.per==='prox')return[addDays(sem,7),addDays(sem,13)];if(f.per==='mes'){const m=sem.slice(0,7),[Y,M]=m.split('-').map(Number);return[m+'-01',m+'-'+pad(new Date(Y,M,0).getDate())]}if(f.per==='int')return[f.de||sem,f.ate||addDays(sem,6)];return[sem,addDays(sem,6)]}
+function selPlanos(f,sem){const[de,ate]=perPlanos(f,sem);return all('planos').filter(p=>!p.modelo&&p.data&&p.data>=de&&p.data<=ate&&(!f.tur||p.turma===f.tur)&&(!f.comp||nk(p.comp||'')===nk(f.comp))).sort((a,b)=>(a.data+String(a.slot).padStart(2,'0')).localeCompare(b.data+String(b.slot).padStart(2,'0')))}
+function planosDoc(ps,f){const g=grade();const hr=p=>{const pe=g.per[p.slot];return pe?pe.ini+'–'+pe.fim:''};const tn=p=>{const t=get('turmas',p.turma);return t?turmaNome(t,true):''};
+ if(f.fmt==='grade'){const dl=g.dias&&g.dias.length?g.dias:[1,2,3,4,5];const semanas=[...new Set(ps.map(p=>mondayOf(p.data)))].sort();
+  return semanas.map((sm,wi)=>{const dias=dl.map(wd=>addDays(sm,wd===0?6:wd-1));
+   const cel=(d,i)=>{const pl=ps.filter(p=>p.data===d&&String(p.slot)===String(i));if(pl.length)return pl.map(p=>`<b>${esc(tn(p))}</b><br>${esc(p.comp||'')}<br><span style="font-size:11px">${esc(p.titulo||'')}</span>${(p.bncc||[]).length?`<br><span style="font-size:10px;color:#555">${esc(p.bncc.join(', '))}</span>`:''}`).join('<hr style="margin:3px 0">');
+    const c=celNa(g,d,i);if(c&&c.turma&&(!f.tur||c.turma===f.tur)&&(!f.comp||nk(c.comp||'')===nk(f.comp))&&!matCor(c.comp).vaga)return`<span style="color:#888">${esc(turmaNome(get('turmas',c.turma),true))}<br>${esc(c.comp||'')}<br><i style="font-size:10px">sem plano</i></span>`;return''};
+   const linhas=g.per.map((pe,i)=>({pe,i})).filter(({i})=>dias.some(d=>cel(d,i)));
+   return`${wi?'<div class="quebra"></div>':''}<h2>Semana de ${esc(fd(sm))} a ${esc(fd(addDays(sm,6)))}</h2><table style="table-layout:fixed;width:100%;font-size:12px"><thead><tr><th style="width:70px">Horário</th>${dias.map(d=>`<th>${esc(DIAS3[weekday(d)])} ${esc(fd(d).slice(0,5))}</th>`).join('')}</tr></thead><tbody>${linhas.map(({pe,i})=>`<tr><td><b>${esc(pe.ini)}</b><br>${esc(pe.fim)}</td>${dias.map(d=>`<td style="vertical-align:top">${cel(d,i)}</td>`).join('')}</tr>`).join('')}</tbody></table>`}).join('')}
+ if(f.fmt==='res')return`<table><thead><tr><th>Data</th><th>Horário</th><th>Turma</th><th>Matéria</th><th>Tema da aula</th><th>BNCC</th><th>Objetivo</th>${f.refl?'<th>Status</th>':''}</tr></thead><tbody>${ps.map(p=>`<tr><td>${esc(fd(p.data))}<br>${esc(DIAS3[weekday(p.data)])}</td><td>${esc(hr(p))}</td><td>${esc(tn(p))}</td><td>${esc(p.comp||'')}</td><td><b>${esc(p.titulo||'')}</b></td><td>${esc((p.bncc||[]).join(', '))}</td><td>${esc(p.objetivo||'')}</td>${f.refl?`<td>${esc(PSTAT[p.status||'planejado'][0])}</td>`:''}</tr>`).join('')}</tbody></table>`;
+ const campos=[['Componente / campo de experiência','comp'],['Código(s) BNCC','bncc'],['Habilidade(s)','habilidades'],['Objetivo de aprendizagem','objetivo'],['Conteúdo / experiência','conteudo'],['Estratégia metodológica','estrategia'],['Recursos','recursos'],['Avaliação','avaliacao'],['Adaptações / inclusão','adaptacoes'],['Tarefa / para casa','tarefa'],['Observações','obs']];
+ if(f.refl)campos.push(['Status','status'],['Reflexão pós-aula','reflexao']);
+ const val=(p,k)=>k==='bncc'?(p.bncc||[]).join(', '):k==='status'?PSTAT[p.status||'planejado'][0]:(p[k]||'');
+ const dias=[...new Set(ps.map(p=>p.data))];
+ return dias.map((d,i)=>`${i&&f.quebra?'<div class="quebra"></div>':''}<h2>${esc(fdl(d))}</h2>${ps.filter(p=>p.data===d).map(p=>`<h3>${esc(hr(p)?hr(p)+' · ':'')}${esc(tn(p))} — ${esc(p.titulo||'(sem tema)')}</h3><table>${campos.filter(([,k])=>String(val(p,k)).trim()).map(([l,k])=>`<tr><th style="width:30%;text-align:left">${esc(l)}</th><td>${esc(String(val(p,k))).replace(/\n/g,'<br>')}</td></tr>`).join('')}</table>`).join('')}`).join('')}
+const _Vplanos7=V.planos;
+V.planos=()=>{const h=_Vplanos7();if(SUB.vit)return h;return h.replace('<button class="btn" data-act="semanaRapida">',`<button class="btn" data-act="expPlanos">${ic('down')}Exportar planos</button><button class="btn" data-act="semanaRapida">`)};
