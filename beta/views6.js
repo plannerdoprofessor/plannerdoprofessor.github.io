@@ -30,9 +30,12 @@ function copiarAno(src,dst,o){const map={},res={turmas:0,alunos:0,grade:false,pe
   rawAno('planos',src).filter(p=>!p.modelo&&(map[p.turma]||!p.turma)).forEach(p=>{if(jaP.has(p.id))return;const n=clone(p);delete n.id;n.ano=dst;n.turma=map[p.turma]||'';n.origem=p.id;if(n.data)n.data=addDays(n.data,sem);n.status='planejado';delete n.reflexao;put('planos',n);res.planos++})}
  return res}
 const optsCopia=(sug)=>`<div class="list" style="margin-top:8px">
+ <div class="li" style="flex-wrap:wrap;gap:8px"><span class="small b mut" style="width:100%">Como fica a sua turma no novo ano?</span>
+  <label class="chk"><input type="radio" name="perfilT" value="mesma" checked onchange="this.closest('.list').querySelector('[name=alunos]').checked=false;this.closest('.list').querySelector('[name=avancar]').checked=false"> <span><b>Continuo com o mesmo ano/série</b> (ex.: sempre 4º ano) — turma igual, <b>alunos novos</b></span></label>
+  <label class="chk"><input type="radio" name="perfilT" value="sobe" onchange="this.closest('.list').querySelector('[name=alunos]').checked=true;this.closest('.list').querySelector('[name=avancar]').checked=true"> <span><b>Acompanho a turma</b> — os alunos vêm comigo e a série avança (3º → 4º ano)</span></label></div>
  <label class="chk li"><input type="checkbox" name="turmas" checked> <span><b>Turmas</b> — com o nome, as matérias e as cores</span></label>
- <label class="chk li"><input type="checkbox" name="alunos" checked> <span><b>Alunos</b> junto com as turmas (rematrícula) — o histórico do outro ano continua acessível</span></label>
- <label class="chk li"><input type="checkbox" name="avancar" checked> <span><b>Avançar a série</b> das turmas (ex.: 3º ano A → 4º ano A). Você pode renomear depois.</span></label>
+ <label class="chk li"><input type="checkbox" name="alunos"> <span><b>Alunos</b> junto com as turmas (rematrícula) — o histórico do outro ano continua acessível</span></label>
+ <label class="chk li"><input type="checkbox" name="avancar"> <span><b>Avançar a série</b> das turmas (ex.: 3º ano A → 4º ano A). Você pode renomear depois.</span></label>
  <label class="chk li"><input type="checkbox" name="grade" ${sug.grade?'checked':''}> <span><b>Grade de horários</b> (só se o ano de destino ainda não tiver grade)</span></label>
  <label class="chk li"><input type="checkbox" name="periodos" ${sug.periodos?'checked':''}> <span><b>Bimestres/períodos</b> com as datas ajustadas para o novo ano</span></label>
  <label class="chk li"><input type="checkbox" name="planos"> <span><b>Planos de aula</b> — vão para as mesmas semanas do ano de destino, como "planejado", para você ajustar</span></label></div>
