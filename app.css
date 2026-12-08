@@ -205,11 +205,6 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .task.done span{text-decoration:line-through;color:var(--mut)}
 .alergy{font-size:12px}
 @media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 16px;padding-inline-start:8.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut);font-size:13px;font-weight:700}.stack td:empty{display:none}}
-.pdfdoc{font:12pt/1.55 Nunito,Arial,sans-serif;color:#111;background:#fff;padding:0;width:180mm}
-.pdfdoc h1{font:600 18pt Fredoka,Arial;margin:0 0 4px}.pdfdoc h2{font-size:14pt;margin:12px 0 4px}.pdfdoc h3{font-size:12.5pt;margin:10px 0 4px}
-.pdfdoc .hd{display:flex;gap:12px;align-items:center;border-bottom:2px solid #1f6f6b;padding-bottom:8px;margin-bottom:12px}
-.pdfdoc table{border-collapse:collapse;width:100%;margin:6px 0}.pdfdoc td,.pdfdoc th{border:1px solid #bbb;padding:5px 7px;font-size:10.5pt;vertical-align:top;text-align:left}
-.pdfdoc th{background:#eef4f3;color:#222;width:32%}
 .nt td:first-child b{white-space:nowrap}
 [hidden]{display:none!important}
 #banner .alert .btn{flex:none}
@@ -241,3 +236,5 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .matcard .big{width:54px;height:54px;border-radius:14px;display:grid;place-items:center;font:600 15px var(--fontT),Fredoka;flex:none}
 .mchk{display:inline-flex;align-items:center;gap:6px;cursor:pointer}.mchk input{width:18px;height:18px}
 .nowrap{white-space:nowrap}
+
+body.gated #nav,body.gated #bottom,body.gated [data-act=quick],body.gated [data-act=search]{visibility:hidden}
